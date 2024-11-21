@@ -174,13 +174,3 @@ class StorageEngine:
         self._save_database(db)
         return True
 
-# insert dan read
-import json
-s = StorageEngine()
-dw = DataWrite('course', ['course_id', 'year', 'coursename', 'description'], None, [16, 2024, 'Test4', 'loremipsumdolotsitamer'])
-s.write_block(dw)
-dv = DataRetrieval(['course'], ['coursename', 'year'],[Condition("course_id", ">", 5)])
-db = s.read_block(dv)
-for el in db:
-    json_output = json.dumps(el.data, indent=4)
-    print(json_output)
