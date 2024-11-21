@@ -91,7 +91,7 @@ class ConcurrencyControlManager:
                 raise ValueError("Transaction ID not found")
 
             # Release lock dari transaction tsb
-            for object_id in self.transactions[transaction_id]["objects"]:
+            for object_id in self.transactions[transaction_id]["objects"].objects:
                 lock = self.locks.get(object_id, Lock())
                 if lock.write_lock == transaction_id:
                     lock.write_lock = None
