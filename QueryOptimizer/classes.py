@@ -168,7 +168,7 @@ class OptimizationEngine:
                                 join_conditions.append(tokens[i])
                                 i += 1
                             
-                            join_node = QueryTree("JOIN", " ".join(join_conditions), [], None)
+                            join_node = QueryTree("NESTED-LOOP-JOIn", " ".join(join_conditions), [], None)
                             join_node.add_child(current_tree)
                             join_node.add_child(right_table)
                             current_tree = join_node
@@ -293,7 +293,7 @@ class OptimizationEngine:
             "SELECT id FROM employee, department WHERE employee.salary >= 60000 AND department.name = 'HR'",
             "UPDATE employee SET salary = 1.05*salary WHERE salary > 1000",
             "UPDATE department SET name = 'IT' WHERE id = 100",
-            "UPDATE employee SET role = 'MANAGER' WHERE employee.name = 'John'"
+            "UPDATE employee SET role = 'MANAGER'"
         ]
         
         for query in queries:
