@@ -5,19 +5,15 @@ import pickle
 class Condition:
     """
     Condition dipakai untuk menandakan kondisi apa yang digunakan untuk memilih data\n
-    Misal jika SELECT * FROM x WHERE x.a > 50, pakai Condition(a, '>', 50)\n
-    Kalau tidak ada kondisi (mau select semuanya), 'op'nya pake Condition.none
+    Misal jika SELECT * FROM x WHERE x.a > 50, pakai Condition(a, '>', 50)
     """
     def __init__(self, col: str, op: str, operand: str|int):
         self.column = col
         if op in Condition.allowedOps:
             self.operator = op
-        else:
-            self.operator = Condition.none
         self.operand = operand
     
-    allowedOps = ['=', '<>', '>', '>=', '<', '<=', 'nop']
-    none = 'nop'
+    allowedOps = ['=', '<>', '>', '>=', '<', '<=']
     
 
 class DataWrite:
@@ -26,7 +22,7 @@ class DataWrite:
     Kalau mau insert, ```condition``` nya ```None```, dan pastikan column dan new_val yang terkait urutannya sama\n
     NOTE: cuma bisa insert/update ke satu table (sementara beda dengan spek)
     """
-    def __init__(self, table: str, column: List[str], condition: Optional[List[Condition]], new_val: Optional[any]):
+    def __init__(self, table: str, column: List[str], condition: Optional[List[Condition]], new_val: List[any]):
         self.table = table
         self.column = column
         self.condition = condition
@@ -42,9 +38,9 @@ class StorageEngine:
 
     def read_database():
         try:
-            f = open('../data.dat', 'rb')
+            f = open('data.dat', 'rb')
         except IOError:
-            fd = os.open('../data.dat', os.O_RDWR | os.O_CREAT)
+            fd = os.open('data.dat', os.O_RDWR | os.O_CREAT)
             f = os.fdopen(fd, 'rb') 
         db = pickle.load(f)
         f.close()
@@ -62,6 +58,22 @@ class StorageEngine:
         f.close()
         print("Database written to disk") # for testing purposes
 
+    def evaluate(conditions: List[Condition], row: dict):
+        for cond in conditions:
+            if (cond.operator == '='):
+                return(row[cond.column] == cond.operand)
+            elif (cond.operator == '<>'):
+                return(row[cond.column] != cond.operand)
+            elif (cond.operator == '>'):
+                return(row[cond.column] > cond.operand)
+            elif (cond.operator == '>='):
+                return(row[cond.column] >= cond.operand)
+            elif (cond.operator == '<'):
+                return(row[cond.column] < cond.operand)
+            elif (cond.operator == '<='):
+                return(row[cond.column] <= cond.operand)
+        
+
     def write_block(data_write: DataWrite):
         db = StorageEngine.read_database()
         if (data_write.condition is None): # insert
@@ -78,15 +90,20 @@ class StorageEngine:
                     db[table]['rows'].append(newrow)
                 else:
                     pass
-        # else: # update
-        #     for table in db:
-        #         if (table == data_write.table.lower()):
-        #             tablecols = [item[0] for item in db[table]['columns']]
-        #             for i in range (len(db[table]['rows'])):
-        #                 if (StorageEngine.evaluate(data_write, db[table]['rows'][i])):
-        #                     for col in data_write.column:
-        #                         if (col in tablecols):
-        #                             db[table]['rows'][i][col] = data_write.new_val
-        #         else:
-        #             pass
+        else: # update
+            for table in db:
+                if (table == data_write.table.lower()):
+                    tablecols = [item[0] for item in db[table]['columns']]
+                    for i in range (len(db[table]['rows'])):
+                        try:
+                            if (StorageEngine.evaluate(data_write.condition, db[table]['rows'][i])):
+                                for j in range(len(data_write.column)):
+                                    if (data_write.column[j] in tablecols):
+                                        db[table]['rows'][i][data_write.column[j]] = data_write.new_val[j]
+                        except:
+                            print("Wrong operators")
+                            return False
+                else:
+                    pass
         StorageEngine.save_database(db)
+        return True
