@@ -33,7 +33,7 @@ class QueryProcessor:
             # rows = data
             # condition = where
             # type = tipe query SELECT atau UPDATE
-            if node.type == "JOIN":
+            if "JOIN" in node.type:
                 kiri = self.read_tree2(node.childs[0])
                 kanan = self.read_tree2(node.childs[1])
                 # read_blocks()
