@@ -168,7 +168,7 @@ class OptimizationEngine:
                                 join_conditions.append(tokens[i])
                                 i += 1
                             
-                            join_node = QueryTree("NESTED-LOOP-JOIn", " ".join(join_conditions), [], None)
+                            join_node = QueryTree("NESTED-LOOP-JOIN", " ".join(join_conditions), [], None)
                             join_node.add_child(current_tree)
                             join_node.add_child(right_table)
                             current_tree = join_node
