@@ -90,11 +90,20 @@ class OptimizationEngine:
         # return non whitespace token
         return [token.strip() for token in tokens if token.strip()]
 
-
     def parse_query(self, query: str) -> ParsedQuery:
-        ops = ['SELECT', "FROM", "WHERE", "JOIN", "NATURAL", "ON", "AND"]
+        ops = ['SELECT', 'FROM', 'WHERE', 'JOIN', 'NATURAL', 'ON', 'AND', 'UPDATE', 'SET']
         raw_tokens = self.tokenize(query)
         tokens = [token.upper() if token.upper() in ops else token for token in raw_tokens]
+        
+        # Determine query type
+        if tokens[0] == "UPDATE":
+            return self.parse_update_query(tokens,query)
+        else:
+            return self.parse_select_query(tokens, query)
+
+
+    def parse_select_query(self, tokens: List[str], query : str) -> ParsedQuery:
+
         i = 0
         
         root = None
@@ -141,7 +150,7 @@ class OptimizationEngine:
                         if tokens[i] == "JOIN":
                             i += 1  # Skip JOIN
                             right_table = QueryTree("TABLE", tokens[i], [], None)
-                            join_node = QueryTree("JOIN", "natural", [], None)
+                            join_node = QueryTree("NESTED-LOOP-JOIN", "natural", [], None)
                             join_node.add_child(current_tree)
                             join_node.add_child(right_table)
                             current_tree = join_node
@@ -159,7 +168,7 @@ class OptimizationEngine:
                                 join_conditions.append(tokens[i])
                                 i += 1
                             
-                            join_node = QueryTree("JOIN", " ".join(join_conditions), [], None)
+                            join_node = QueryTree("NESTED-LOOP-JOIn", " ".join(join_conditions), [], None)
                             join_node.add_child(current_tree)
                             join_node.add_child(right_table)
                             current_tree = join_node
@@ -220,6 +229,53 @@ class OptimizationEngine:
                 
         return ParsedQuery(query, root)
 
+    def parse_update_query(self, tokens: List[str], query : str) -> ParsedQuery:
+        i = 0
+      
+        
+        i += 1
+     
+        table_name = tokens[i]
+        i += 1
+        
+        root = QueryTree("UPDATE", table_name, [], None)
+        
+     
+        i += 1
+        
+  
+        set_expr = []
+        while i < len(tokens) and tokens[i] != "WHERE":
+            set_expr.append(tokens[i])
+            i += 1
+        set_node = QueryTree("SET", " ".join(set_expr), [], None)
+        
+        if i < len(tokens) and tokens[i] == "WHERE":
+            i += 1
+            where_condition = []
+            while i < len(tokens):
+                where_condition.append(tokens[i])
+                i += 1
+            
+            
+            table_node = QueryTree("TABLE", table_name, [], None)
+            
+           
+            select_node = QueryTree("SELECT", " ".join(where_condition), [], None)
+            select_node.add_child(table_node)
+            
+            
+            set_node.add_child(select_node)
+        else:
+            
+            table_node = QueryTree("TABLE", table_name, [], None)
+            set_node.add_child(table_node)
+        
+      
+        root.add_child(set_node)
+        
+        return ParsedQuery(query, root)
+
     def optimize_query(self, parsed_query: ParsedQuery) -> ParsedQuery:
         pass
 
@@ -234,6 +290,10 @@ class OptimizationEngine:
             "SELECT id FROM employee NATURAL JOIN department WHERE employee.salary >= 60000",
             "SELECT id FROM employee JOIN department ON employee.id = department.id WHERE department.salary >= 60000",
             "SELECT id FROM employee NATURAL JOIN department where employee.salary >= 60000 AND department.name = 'HR'",
+            "SELECT id FROM employee, department WHERE employee.salary >= 60000 AND department.name = 'HR'",
+            "UPDATE employee SET salary = 1.05*salary WHERE salary > 1000",
+            "UPDATE department SET name = 'IT' WHERE id = 100",
+            "UPDATE employee SET role = 'MANAGER'"
         ]
         
         for query in queries:
