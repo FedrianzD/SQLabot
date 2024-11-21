@@ -54,7 +54,9 @@ class QueryProcessor:
                 else:
                     # isi rows
                     print("isi rows")
-            # print(node.type, node.val)
+            elif node.type == "UPDATE":
+                # update plan
+                print("UPDATE")
             
     def execute_query(self, query: str, queryOptimizer: OptimizationEngine, concurencyManager: ConcurrencyControlManager):
         isBegin = query.startswith("BEGIN TRANSACTION")
