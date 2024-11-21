@@ -14,7 +14,7 @@ testingdb = {
     'course' : {
         'columns': [
             ['course_id', 'int', 'PK'], 
-            ['year', 'int', '']
+            ['year', 'int', ''],
             ['coursename', 'varchar(50)', ''], 
             ['description', 'varchar(500)', ''] 
         ],
