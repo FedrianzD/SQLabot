@@ -29,7 +29,7 @@ class QueryProcessor:
         if node == None:
             return None
         else:   
-            if node.type == "JOIN":
+            if "join" in node.type.lower():
                 kiri = self.read_tree2(node.childs[0])
                 kanan = self.read_tree2(node.childs[1])
                 # read_blocks()
@@ -57,6 +57,16 @@ class QueryProcessor:
             elif node.type == "UPDATE":
                 # update plan
                 print("UPDATE")
+                result = self.read_tree2(node.childs[0])
+                table_name = node.val
+                print(result)
+                return {"table": table_name, "value": result["value"], "condition": result["condition"], "columns": result["columns"], "rows": None}
+            elif node.type == "SET":
+                print("SET")
+                result = self.read_tree2(node.childs[0])
+                column, value = map(str.strip, node.val.split("=", 1))
+                return {"table": result["table"], "value": value, "condition": result["condition"], "columns": column, "rows": None}
+
             
     def execute_query(self, query: str, queryOptimizer: OptimizationEngine, concurencyManager: ConcurrencyControlManager):
         isBegin = query.startswith("BEGIN TRANSACTION")
