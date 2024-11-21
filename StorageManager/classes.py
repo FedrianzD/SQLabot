@@ -8,19 +8,15 @@ T = TypeVar('T')
 class Condition:
     """
     Condition dipakai untuk menandakan kondisi apa yang digunakan untuk memilih data\n
-    Misal jika SELECT * FROM x WHERE x.a > 50, pakai Condition(a, '>', 50)\n
-    Kalau tidak ada kondisi (mau select semuanya), 'op'nya pake Condition.none
+    Misal jika SELECT * FROM x WHERE x.a > 50, pakai Condition(a, '>', 50)
     """
     def __init__(self, col: str, op: str, operand: str|int):
         self.column = col
         if op in Condition.allowedOps:
             self.operator = op
-        else:
-            self.operator = Condition.none
         self.operand = operand
     
-    allowedOps = ['=', '<>', '>', '>=', '<', '<=', 'nop']
-    none = 'nop'
+    allowedOps = ['=', '<>', '>', '>=', '<', '<=']
     
 
 class DataWrite:
@@ -29,7 +25,7 @@ class DataWrite:
     Kalau mau insert, ```condition``` nya ```None```, dan pastikan column dan new_val yang terkait urutannya sama\n
     NOTE: cuma bisa insert/update ke satu table (sementara beda dengan spek)
     """
-    def __init__(self, table: str, column: List[str], condition: Optional[List[Condition]], new_val: Optional[any]):
+    def __init__(self, table: str, column: List[str], condition: Optional[List[Condition]], new_val: List[any]):
         self.table = table
         self.column = column
         self.condition = condition
@@ -128,6 +124,22 @@ class StorageEngine:
         f.close()
         print("Database written to disk") # for testing purposes
 
+    def evaluate(self, conditions: List[Condition], row: dict):
+        for cond in conditions:
+            if (cond.operator == '='):
+                return(row[cond.column] == cond.operand)
+            elif (cond.operator == '<>'):
+                return(row[cond.column] != cond.operand)
+            elif (cond.operator == '>'):
+                return(row[cond.column] > cond.operand)
+            elif (cond.operator == '>='):
+                return(row[cond.column] >= cond.operand)
+            elif (cond.operator == '<'):
+                return(row[cond.column] < cond.operand)
+            elif (cond.operator == '<='):
+                return(row[cond.column] <= cond.operand)
+        
+
     def write_block(self, data_write: DataWrite):
         db = self._read_database()
         if (data_write.condition is None): # insert
@@ -140,29 +152,33 @@ class StorageEngine:
                             i = data_write.column.index(tablecols[i])
                             newrow[data_write.column[i]] = data_write.new_val[i]
                         except:
-                            newrow[tablecols[i]] = StorageEngine.type_emptyval[db[table]['columns'][i][1][:7]]
+                            newrow[tablecols[i]] = self.type_emptyval[db[table]['columns'][i][1][:7]]
                     db[table]['rows'].append(newrow)
                 else:
                     pass
-        # else: # update
-        #     for table in db:
-        #         if (table == data_write.table.lower()):
-        #             tablecols = [item[0] for item in db[table]['columns']]
-        #             for i in range (len(db[table]['rows'])):
-        #                 if (StorageEngine.evaluate(data_write, db[table]['rows'][i])):
-        #                     for col in data_write.column:
-        #                         if (col in tablecols):
-        #                             db[table]['rows'][i][col] = data_write.new_val
-        #         else:
-        #             pass
+        else: # update
+            for table in db:
+                if (table == data_write.table.lower()):
+                    tablecols = [item[0] for item in db[table]['columns']]
+                    for i in range (len(db[table]['rows'])):
+                        try:
+                            if (self.evaluate(data_write.condition, db[table]['rows'][i])):
+                                for j in range(len(data_write.column)):
+                                    if (data_write.column[j] in tablecols):
+                                        db[table]['rows'][i][data_write.column[j]] = data_write.new_val[j]
+                        except:
+                            print("Wrong operators")
+                            return False
+                else:
+                    pass
         self._save_database(db)
+        return True
 
 # insert dan read
 import json
 s = StorageEngine()
-# db = s._read_database()
-# dw = DataWrite('course', ['course_id', 'year', 'coursename', 'description'], None, [15, 2024, 'Test3', 'loremipsumdolotsitamer'])
-# s.write_block(dw)
+dw = DataWrite('course', ['course_id', 'year', 'coursename', 'description'], None, [16, 2024, 'Test4', 'loremipsumdolotsitamer'])
+s.write_block(dw)
 dv = DataRetrieval(['course'], ['coursename', 'year'],[Condition("course_id", ">", 5)])
 db = s.read_block(dv)
 for el in db:
