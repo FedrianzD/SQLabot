@@ -1,6 +1,9 @@
 from typing import List, Optional
 import os
 import pickle
+from typing import List, Dict, Union, TypeVar, Generic
+
+T = TypeVar('T')
 
 class Condition:
     """
@@ -32,6 +35,36 @@ class DataWrite:
         self.condition = condition
         self.new_val = new_val
 
+class DataRetrieval:
+    """
+    DataRetrieval dipakai untuk parameter membaca data\n
+    """
+    def __init__(self, table: List[str], column: List[str], conditions: List[Condition]):
+        self.table = table
+        self.column = column
+        self.conditions = conditions
+
+class Row:
+    """
+    Row merepresentasikan 1 record\n
+    """
+    def __init__(self, data: Dict[str, Union[int, float, str]]):
+        self.data = data        
+
+class DataDeletion:
+    def __init__(self, table: List[str], conditions: List[Condition]):
+        self.table = table
+        self.conditions = conditions
+
+class Statistic:
+    def __init__(self, n_r: int, b_r: int, l_r: int, f_r: int, V_a_r: Dict[str, int]):
+        self.n_r = n_r
+        self.b_r = b_r
+        self.l_r = l_r
+        self.f_r = f_r
+        self.V_a_r = V_a_r
+
+
 class StorageEngine:
     type_emptyval = {
         'int': int(),
@@ -40,17 +73,50 @@ class StorageEngine:
         'varchar': str()
     }
 
-    def read_database():
+    def _read_database(self):
         try:
-            f = open('../data.dat', 'rb')
+            f = open('data.dat', 'rb')
         except IOError:
-            fd = os.open('../data.dat', os.O_RDWR | os.O_CREAT)
+            fd = os.open('data.dat', os.O_RDWR | os.O_CREAT)
             f = os.fdopen(fd, 'rb') 
         db = pickle.load(f)
         f.close()
         return db;
 
-    def save_database(db: dict):
+    def read_block(self, data_retrieval: DataRetrieval) -> List[Row]:
+        db = self._read_database()
+        rows = [db[table]['rows'] for table in data_retrieval.table][0]
+        # rows = self._load_table(data_retrieval.table[0])
+        res = []
+
+        for row in rows:
+            match = True
+            for condition in data_retrieval.conditions:
+                column_value = row.get(condition.column)
+                if(column_value is None):
+                    match = False
+                    break
+                if condition.operator == "=" and column_value != condition.operand:
+                    match = False
+                elif condition.operator == "!=" and column_value == condition.operand:
+                    match = False
+                elif condition.operator == ">" and column_value <= condition.operand:
+                    match = False
+                elif condition.operator == "<" and column_value >= condition.operand:
+                    match = False
+                elif condition.operator == ">=" and column_value < condition.operand:
+                    match = False
+                elif condition.operator == "<=" and column_value > condition.operand:
+                    match = False
+
+            if match:
+                filtered_column = {col: row.get(col) for col in data_retrieval.column}
+                res.append(Row(filtered_column))
+
+
+        return res
+
+    def _save_database(self, db: dict):
         try:
             f = open('data.dat', 'wb')
         except IOError:
@@ -62,8 +128,8 @@ class StorageEngine:
         f.close()
         print("Database written to disk") # for testing purposes
 
-    def write_block(data_write: DataWrite):
-        db = StorageEngine.read_database()
+    def write_block(self, data_write: DataWrite):
+        db = self._read_database()
         if (data_write.condition is None): # insert
             for table in db:
                 if (table == data_write.table.lower()):
@@ -89,4 +155,16 @@ class StorageEngine:
         #                             db[table]['rows'][i][col] = data_write.new_val
         #         else:
         #             pass
-        StorageEngine.save_database(db)
+        self._save_database(db)
+
+# insert dan read
+import json
+s = StorageEngine()
+# db = s._read_database()
+# dw = DataWrite('course', ['course_id', 'year', 'coursename', 'description'], None, [15, 2024, 'Test3', 'loremipsumdolotsitamer'])
+# s.write_block(dw)
+dv = DataRetrieval(['course'], ['coursename', 'year'],[Condition("course_id", ">", 5)])
+db = s.read_block(dv)
+for el in db:
+    json_output = json.dumps(el.data, indent=4)
+    print(json_output)
