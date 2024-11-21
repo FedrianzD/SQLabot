@@ -1,5 +1,5 @@
 class FailureRecovery:
-    def __inti__(self):
+    def __init__(self):
         self.buffer = []
     
     def write_log():
@@ -8,7 +8,7 @@ class FailureRecovery:
     def recover():
         return
     
-    def save_checkpoint():
+    def __save_checkpoint():
         return
 
 class RecoverCriteria:
