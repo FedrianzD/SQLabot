@@ -19,8 +19,8 @@ class Row:
 
 class Lock:
     def __init__(self):
-        self.read_locks: List[int] = []
-        self.write_lock: Union[int, None] = None
+        self.read_locks: List[int] = [] # list id transaction yang megang read_lock
+        self.write_lock: Union[int, None] = None # id transaction yang megang write_lock (kalau ada) atau None (kalau gaada)
 
 class Transaction:
     def __init__(self, state: str, timestamp: int, transaction_id: int):
