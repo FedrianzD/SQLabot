@@ -29,7 +29,11 @@ class QueryProcessor:
         if node == None:
             return None
         else:   
-            if "join" in node.type.lower():
+            # columns = atribut
+            # rows = data
+            # condition = where
+            # type = tipe query SELECT atau UPDATE
+            if node.type == "JOIN":
                 kiri = self.read_tree2(node.childs[0])
                 kanan = self.read_tree2(node.childs[1])
                 # read_blocks()
@@ -50,7 +54,7 @@ class QueryProcessor:
                 result = self.read_tree2(node.childs[0])
                 if result["rows"] == None:
                     result["columns"].append(node.val)
-                    return {"table": result["table"], "condition": result["condition"], "columns": result["columns"], "rows": None}
+                    return {"type": "PROJECT", "table": result["table"], "condition": result["condition"], "columns": result["columns"], "rows": None}
                 else:
                     # isi rows
                     print("isi rows")
@@ -60,7 +64,7 @@ class QueryProcessor:
                 result = self.read_tree2(node.childs[0])
                 table_name = node.val
                 print(result)
-                return {"table": table_name, "value": result["value"], "condition": result["condition"], "columns": result["columns"], "rows": None}
+                return {"type": "UPDATE", "table": table_name, "value": result["value"], "condition": result["condition"], "columns": result["columns"], "rows": None}
             elif node.type == "SET":
                 print("SET")
                 result = self.read_tree2(node.childs[0])
