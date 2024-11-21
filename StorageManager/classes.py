@@ -1,6 +1,9 @@
 from typing import List, Optional
 import os
 import pickle
+from typing import List, Dict, Union, TypeVar, Generic
+
+T = TypeVar('T')
 
 class Condition:
     """
@@ -28,6 +31,36 @@ class DataWrite:
         self.condition = condition
         self.new_val = new_val
 
+class DataRetrieval:
+    """
+    DataRetrieval dipakai untuk parameter membaca data\n
+    """
+    def __init__(self, table: List[str], column: List[str], conditions: List[Condition]):
+        self.table = table
+        self.column = column
+        self.conditions = conditions
+
+class Row:
+    """
+    Row merepresentasikan 1 record\n
+    """
+    def __init__(self, data: Dict[str, Union[int, float, str]]):
+        self.data = data        
+
+class DataDeletion:
+    def __init__(self, table: List[str], conditions: List[Condition]):
+        self.table = table
+        self.conditions = conditions
+
+class Statistic:
+    def __init__(self, n_r: int, b_r: int, l_r: int, f_r: int, V_a_r: Dict[str, int]):
+        self.n_r = n_r
+        self.b_r = b_r
+        self.l_r = l_r
+        self.f_r = f_r
+        self.V_a_r = V_a_r
+
+
 class StorageEngine:
     type_emptyval = {
         'int': int(),
@@ -36,7 +69,7 @@ class StorageEngine:
         'varchar': str()
     }
 
-    def read_database():
+    def _read_database(self):
         try:
             f = open('data.dat', 'rb')
         except IOError:
@@ -46,7 +79,40 @@ class StorageEngine:
         f.close()
         return db;
 
-    def save_database(db: dict):
+    def read_block(self, data_retrieval: DataRetrieval) -> List[Row]:
+        db = self._read_database()
+        rows = [db[table]['rows'] for table in data_retrieval.table][0]
+        # rows = self._load_table(data_retrieval.table[0])
+        res = []
+
+        for row in rows:
+            match = True
+            for condition in data_retrieval.conditions:
+                column_value = row.get(condition.column)
+                if(column_value is None):
+                    match = False
+                    break
+                if condition.operator == "=" and column_value != condition.operand:
+                    match = False
+                elif condition.operator == "!=" and column_value == condition.operand:
+                    match = False
+                elif condition.operator == ">" and column_value <= condition.operand:
+                    match = False
+                elif condition.operator == "<" and column_value >= condition.operand:
+                    match = False
+                elif condition.operator == ">=" and column_value < condition.operand:
+                    match = False
+                elif condition.operator == "<=" and column_value > condition.operand:
+                    match = False
+
+            if match:
+                filtered_column = {col: row.get(col) for col in data_retrieval.column}
+                res.append(Row(filtered_column))
+
+
+        return res
+
+    def _save_database(self, db: dict):
         try:
             f = open('data.dat', 'wb')
         except IOError:
@@ -58,7 +124,7 @@ class StorageEngine:
         f.close()
         print("Database written to disk") # for testing purposes
 
-    def evaluate(conditions: List[Condition], row: dict):
+    def evaluate(self, conditions: List[Condition], row: dict):
         for cond in conditions:
             if (cond.operator == '='):
                 return(row[cond.column] == cond.operand)
@@ -74,8 +140,8 @@ class StorageEngine:
                 return(row[cond.column] <= cond.operand)
         
 
-    def write_block(data_write: DataWrite):
-        db = StorageEngine.read_database()
+    def write_block(self, data_write: DataWrite):
+        db = self._read_database()
         if (data_write.condition is None): # insert
             for table in db:
                 if (table == data_write.table.lower()):
@@ -86,7 +152,7 @@ class StorageEngine:
                             i = data_write.column.index(tablecols[i])
                             newrow[data_write.column[i]] = data_write.new_val[i]
                         except:
-                            newrow[tablecols[i]] = StorageEngine.type_emptyval[db[table]['columns'][i][1][:7]]
+                            newrow[tablecols[i]] = self.type_emptyval[db[table]['columns'][i][1][:7]]
                     db[table]['rows'].append(newrow)
                 else:
                     pass
@@ -96,7 +162,7 @@ class StorageEngine:
                     tablecols = [item[0] for item in db[table]['columns']]
                     for i in range (len(db[table]['rows'])):
                         try:
-                            if (StorageEngine.evaluate(data_write.condition, db[table]['rows'][i])):
+                            if (self.evaluate(data_write.condition, db[table]['rows'][i])):
                                 for j in range(len(data_write.column)):
                                     if (data_write.column[j] in tablecols):
                                         db[table]['rows'][i][data_write.column[j]] = data_write.new_val[j]
@@ -105,5 +171,6 @@ class StorageEngine:
                             return False
                 else:
                     pass
-        StorageEngine.save_database(db)
+        self._save_database(db)
         return True
+
