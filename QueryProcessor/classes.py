@@ -33,8 +33,10 @@ class QueryProcessor:
                 kiri = self.read_tree2(node.childs[0])
                 kanan = self.read_tree2(node.childs[1])
                 # read_blocks()
-                print("JOIN")
+                print("JOIN: ", node.val)
                 # gabung kiri dan kanan
+                print(kiri)
+                print(kanan)
                 result = {"table": "", "condition": [], "columns": [], "rows": "rows"}
                 return result
             elif node.type == "TABLE":
@@ -75,6 +77,8 @@ class QueryProcessor:
         else:
             # tidak begin transaction
             parsedQuery = queryOptimizer.parse_query(query)
+            parsedQuery.print_tree()
+            self.read_tree2(parsedQuery.query_tree)
             transaction_id = concurencyManager.begin_transaction()
             if parsedQuery is None:
                 return ExecutionResult(transaction_id, None, "Invalid query", None, query)
