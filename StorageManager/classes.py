@@ -5,8 +5,8 @@ import pickle
 class Condition:
     """
     Condition dipakai untuk menandakan kondisi apa yang digunakan untuk memilih data\n
-    Misal jika SELECT * FROM x WHERE x.a > 50, Conditionnya ">"\n
-    Kalau tidak ada kondisi (mau select semuanya) atau mau insert, 'op'nya pake Condition.none
+    Misal jika SELECT * FROM x WHERE x.a > 50, pakai Condition(a, '>', 50)\n
+    Kalau tidak ada kondisi (mau select semuanya), 'op'nya pake Condition.none
     """
     def __init__(self, col: str, op: str, operand: str|int):
         self.column = col
@@ -23,16 +23,23 @@ class Condition:
 class DataWrite:
     """
     DataWrite dipakai untuk mengupdate atau menginsert data\n
-    Kalau mau insert, new_valnya None, dan pastikan column dan new_val yang terkait urutannya sama\n
-    NOTE: cuma bisa insert ke satu table (sementara beda dengan spek)
+    Kalau mau insert, ```condition``` nya ```None```, dan pastikan column dan new_val yang terkait urutannya sama\n
+    NOTE: cuma bisa insert/update ke satu table (sementara beda dengan spek)
     """
-    def __init__(self, table: str, column: List[str], condition: List[Condition], new_val: any | None):
+    def __init__(self, table: str, column: List[str], condition: Optional[List[Condition]], new_val: Optional[any]):
         self.table = table
         self.column = column
         self.condition = condition
         self.new_val = new_val
 
 class StorageEngine:
+    type_emptyval = {
+        'int': int(),
+        'float': float(),
+        'char': str(),
+        'varchar': str()
+    }
+
     def read_database():
         try:
             f = open('../data.dat', 'rb')
@@ -45,22 +52,41 @@ class StorageEngine:
 
     def save_database(db: dict):
         try:
-            f = open('../data.dat', 'wb')
+            f = open('data.dat', 'wb')
         except IOError:
-            fd = os.open('../data.dat', os.O_RDWR | os.O_CREAT)
+            fd = os.open('data.dat', os.O_RDWR | os.O_CREAT)
             f = os.fdopen(fd, 'wb') 
         pickle.dump(db, f)
-        f.flush()
-        os.fsync(f.fileno())
+        f.flush() 
+        os.fsync(f.fileno()) # biar atomic(?)
         f.close()
-        print("Database written to disk")
+        print("Database written to disk") # for testing purposes
 
     def write_block(data_write: DataWrite):
         db = StorageEngine.read_database()
-        if (data_write.new_val is None): # Insert
+        if (data_write.condition is None): # insert
             for table in db:
                 if (table == data_write.table.lower()):
+                    tablecols = [item[0] for item in db[table]['columns']]
                     newrow = {}
-                    for i in range(len(data_write.column)):
-                        newrow[data_write.column[i]] = data_write.new_val[i]
-                    db.table.rows.append(newrow)
+                    for i in range (len(tablecols)):
+                        try:
+                            i = data_write.column.index(tablecols[i])
+                            newrow[data_write.column[i]] = data_write.new_val[i]
+                        except:
+                            newrow[tablecols[i]] = StorageEngine.type_emptyval[db[table]['columns'][i][1][:7]]
+                    db[table]['rows'].append(newrow)
+                else:
+                    pass
+        # else: # update
+        #     for table in db:
+        #         if (table == data_write.table.lower()):
+        #             tablecols = [item[0] for item in db[table]['columns']]
+        #             for i in range (len(db[table]['rows'])):
+        #                 if (StorageEngine.evaluate(data_write, db[table]['rows'][i])):
+        #                     for col in data_write.column:
+        #                         if (col in tablecols):
+        #                             db[table]['rows'][i][col] = data_write.new_val
+        #         else:
+        #             pass
+        StorageEngine.save_database(db)
