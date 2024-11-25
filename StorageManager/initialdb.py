@@ -6,9 +6,9 @@ testingdb = {
             ['gpa', 'float', ''] 
         ],
         'rows' : [
-            {'student_id': 1, 'fullname': 'Hiyori Tomoe', 'gpa': '3.5'},
-            {'student_id': 2, 'fullname': 'Natsume Sakasaki', 'gpa': '3.9'},
-            {'student_id': 3, 'fullname': 'Daikichi', 'gpa': '2'}
+            {'student_id': 1, 'fullname': 'Hiyori Tomoe', 'gpa': 3.5},
+            {'student_id': 2, 'fullname': 'Natsume Sakasaki', 'gpa': 3.9},
+            {'student_id': 3, 'fullname': 'Daikichi', 'gpa': 2}
         ]
     },
     'course' : {
@@ -30,13 +30,13 @@ testingdb = {
             ['course_id', 'varchar(50)', ''], 
         ],
         'rows' : [
-            {'student_id': 1, 'course_id': '3'},
-            {'student_id': 2, 'course_id': '2'},
-            {'student_id': 3, 'course_id': '1'},
-            {'student_id': 2, 'course_id': '1'},
-            {'student_id': 1, 'course_id': '1'},
-            {'student_id': 1, 'course_id': '2'},
-            {'student_id': 3, 'course_id': '3'},
+            {'student_id': 1, 'course_id': 3},
+            {'student_id': 2, 'course_id': 2},
+            {'student_id': 3, 'course_id': 1},
+            {'student_id': 2, 'course_id': 1},
+            {'student_id': 1, 'course_id': 1},
+            {'student_id': 1, 'course_id': 2},
+            {'student_id': 3, 'course_id': 3},
         ]
     }
 }
