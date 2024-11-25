@@ -27,7 +27,7 @@ testingdb = {
     'attends' : {
         'columns': [
             ['student_id', 'int', 'PK'], 
-            ['course_id', 'varchar(50)', ''], 
+            ['course_id', 'varchar(50)', 'PK'], 
         ],
         'rows' : [
             {'student_id': 1, 'course_id': 3},
