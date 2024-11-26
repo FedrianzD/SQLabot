@@ -28,6 +28,8 @@ class SQLabot:
             print("Transaction ID: ", transaction_id)
             print(response)
             time.sleep(1)
+
+        self.concurrencyControlManager.end_transaction(transaction_id)
                 
 
 if __name__ == "__main__":
