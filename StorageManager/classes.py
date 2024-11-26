@@ -106,8 +106,9 @@ class StorageEngine:
                     match = False
 
             if match:
-                filtered_column = {col: row.get(col) for col in data_retrieval.column}
-                res.append(Row(filtered_column))
+                if(len(data_retrieval.column)>0):
+                    row = {col: row.get(col) for col in data_retrieval.column}
+                res.append(Row(row))
 
 
         return res
