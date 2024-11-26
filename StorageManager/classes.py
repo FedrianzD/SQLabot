@@ -5,6 +5,8 @@ from typing import List, Dict, Union, TypeVar, Generic
 
 T = TypeVar('T')
 
+# Masih akan banyak revisi, nanti akan perblock dan di-handle oleh storage manager
+
 class Condition:
     """
     Condition dipakai untuk menandakan kondisi apa yang digunakan untuk memilih data\n
@@ -175,3 +177,46 @@ class StorageEngine:
         self._save_database(db)
         return True
 
+    def get_stats(self, table: str):
+        # untuk sekarang, block hanya 1 dan file hanya 1
+        db = self._read_database()
+
+        table_data = db[table]
+        rows = table_data['rows']
+        columns = table_data['columns']
+
+        type_sizes = {
+            'int': 4,
+            'float': 4,
+            'char': 1,
+            'varchar': lambda n: n
+        }
+
+        n_r = len(rows)
+        b_r = 1
+        
+        total_length = 0
+        for row in rows:
+            for col, value in zip(columns, row.values()):
+                col_name, col_type, col_info = col
+                if col_type.startswith('varchar'):
+                    max_length = int(col_type.split('(')[1].strip(')'))
+                    total_length += type_sizes['varchar'](len(value) if isinstance(value, str) else max_length)
+                elif col_type in type_sizes:
+                    total_length += type_sizes[col_type]
+
+        l_r = total_length // n_r
+        f_r = n_r // b_r
+        
+        column_distinct_vals = {column[0]: set() for column in columns}
+
+        for row in rows:
+            for column in columns:
+                column_name = column[0]
+                value = row.get(column_name)
+                if value is not None:
+                    column_distinct_vals[column_name].add(value)
+
+        V_a_r = {column: len(values) for column, values in column_distinct_vals.items()}
+
+        return Statistic(n_r, b_r, l_r, f_r, V_a_r)
