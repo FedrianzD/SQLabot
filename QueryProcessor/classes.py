@@ -62,24 +62,25 @@ class QueryProcessor:
             if "JOIN" in node.type:
                 kiri = self.read_tree2(storageManager, node.childs[0])
                 kanan = self.read_tree2(storageManager, node.childs[1])
-                
+                print("JOIN")
                 if kiri["rows"] == None:
-                    conditionKiri = self.parseCondition(kiri['condition'][0])
-                    dataRetrivalKiri = DataRetrieval(kiri['table'], kiri['columns'], Condition(conditionKiri["col"], conditionKiri["operator"], conditionKiri["value"]))
+                    # conditionKiri = self.parseCondition(kiri['condition'][0])
+                    dataRetrivalKiri = DataRetrieval(kiri['table'], kiri['columns'], list())
                     rowsKiri = storageManager.read_block(dataRetrivalKiri)
                 if kanan["rows"] == None:
                     conditionKanan = self.parseCondition(kanan['condition'][0])
-                    dataRetrivalKanan = DataRetrieval(kanan['table'], kanan['columns'], Condition(conditionKanan["col"], conditionKanan["operator"], conditionKanan["value"]))
+                    dataRetrivalKanan = DataRetrieval(kanan['table'], kanan['columns'], list())
                     rowsKanan = storageManager.read_block(dataRetrivalKanan)
 
                 print(node.type, node.val)
                 # gabung kiri dan kanan JOIN
-                print(rowsKiri)
-                print(rowsKanan)
+                # print(rowsKiri)
+                # print(rowsKanan)
                 result = {"table": "", "condition": [], "columns": [], "rows": "rows"}
                 return result
             
             elif node.type == "TABLE":
+                print("TABLE")
                 return {"table": node.val, "condition": [], "columns": [], "rows": None}
             
             elif node.type == "SELECT":
@@ -87,15 +88,15 @@ class QueryProcessor:
                 parsed_condition = self.parseCondition(node.val)
                 # result["condition"] = Condition(parsed_condition[0]["operand"], parsed_condition[0]["operator"], parsed_condition[0]["value"]) # fix ini nanti
                 # result["condition"] = Condition("gpa", parsed_condition[0]["operator"], 2) # begini bisa
-                print(result["table"])
+                print("SELECT")
                 data_retrieve = DataRetrieval([result["table"]], result["columns"], Condition(parsed_condition[0]["operand"], parsed_condition[0]["operator"], parsed_condition[0]["value"]))
                 rows = storageManager.read_block(data_retrieve)
                 print(rows)
                 print(result)
                 return {"table": result["table"], "condition": result["condition"], "columns": result["columns"], "rows": rows}
             elif node.type == "PROJECT":
-                print("PROJECT")
                 result = self.read_tree2(storageManager, node.childs[0])
+                print("PROJECT")
                 print(result)
                 if result["rows"] == None:
                     result["columns"].append(node.val)
