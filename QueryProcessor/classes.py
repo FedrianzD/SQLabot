@@ -54,22 +54,25 @@ class QueryProcessor:
             # condition = where
             # type = tipe query SELECT atau UPDATE
             if "JOIN" in node.type:
-                kiri = self.read_tree2(storageManager, node.childs[0])
-                kanan = self.read_tree2(storageManager, node.childs[1])
-                conditionKiri = self.parseCondition(kiri['condition'][0])
-                conditionKanan = self.parseCondition(kanan['condition'][0])
-                
-                dataRetrivalKiri = DataRetrieval(kiri['table'], kiri['columns'], Condition(conditionKiri["col"], conditionKiri["operator"], conditionKiri["value"]))
-                dataRetrivalKanan = DataRetrieval(kanan['table'], kanan['columns'], Condition(conditionKanan["col"], conditionKanan["operator"], conditionKanan["value"]))
-                rowsKiri = storageManager.read_block(dataRetrivalKiri)
-                rowsKanan = storageManager.read_block(dataRetrivalKanan)
+                print(node.childs)
+                print("JOIN")
+                if len(node.childs) > 2:
+                    kiri = self.read_tree2(storageManager, node.childs[0])
+                    kanan = self.read_tree2(storageManager, node.childs[1])
+                    conditionKiri = self.parseCondition(kiri['condition'][0])
+                    conditionKanan = self.parseCondition(kanan['condition'][0])
+                    
+                    dataRetrivalKiri = DataRetrieval(kiri['table'], kiri['columns'], Condition(conditionKiri["col"], conditionKiri["operator"], conditionKiri["value"]))
+                    dataRetrivalKanan = DataRetrieval(kanan['table'], kanan['columns'], Condition(conditionKanan["col"], conditionKanan["operator"], conditionKanan["value"]))
+                    rowsKiri = storageManager.read_block(dataRetrivalKiri)
+                    rowsKanan = storageManager.read_block(dataRetrivalKanan)
 
-                print(node.type, node.val)
-                # gabung kiri dan kanan JOIN
-                print(kiri)
-                print(kanan)
-                result = {"table": "", "condition": [], "columns": [], "rows": "rows"}
-                return result
+                    print(node.type, node.val)
+                    # gabung kiri dan kanan JOIN
+                    print(kiri)
+                    print(kanan)
+                    result = {"table": "", "condition": [], "columns": [], "rows": "rows"}
+                    return result
             elif node.type == "TABLE":
                 return {"table": node.val, "condition": [], "columns": [], "rows": None}
             elif node.type == "SELECT":
@@ -105,6 +108,7 @@ class QueryProcessor:
                 result = self.read_tree2(node.childs[0])
                 column, value = map(str.strip, node.val.split("=", 1))
                 return {"table": result["table"], "value": value, "condition": result["condition"], "columns": column, "rows": None}
+                
 
             
     def execute_query(self, query: str, queryOptimizer: OptimizationEngine, concurencyManager: ConcurrencyControlManager, storageManager: StorageEngine):
