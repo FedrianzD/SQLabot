@@ -9,6 +9,7 @@ class Rows:
     def __init__(self, data, rows_count):
         self.data = data
         self.rows_count = rows_count
+
 @dataclass
 class ExecutionResult:
     def __init__(self, transaction_id, timestamp, message, data, query):
@@ -17,15 +18,18 @@ class ExecutionResult:
         self.message = message
         self.data = data
         self.query = query
+
 class QueryProcessor:
     def __init__(self):
         self.map = {}
+
     def read_tree(self, node: Optional[QueryTree] = None):
         return {
             "type": node.type,
             "val": node.val,
             "childs": [self.read_tree(child) for child in node.childs]
     }
+
     def parseCondition(self,condition):
         logical_regex = r'\s+(' + 'AND|OR' + r')\s+'
         parts = re.split(logical_regex, condition)
@@ -45,46 +49,55 @@ class QueryProcessor:
                         "value": value
                     })
         return result
+    
     def read_tree2(self, storageManager: StorageEngine, node: Optional[QueryTree] = None, ):
         if node == None:
             return None
+        
         else:   
             # columns = atribut
             # rows = data
             # condition = where
             # type = tipe query SELECT atau UPDATE
             if "JOIN" in node.type:
-                print(node.childs)
-                print("JOIN")
-                if len(node.childs) > 2:
-                    kiri = self.read_tree2(storageManager, node.childs[0])
-                    kanan = self.read_tree2(storageManager, node.childs[1])
-                    conditionKiri = self.parseCondition(kiri['condition'][0])
-                    conditionKanan = self.parseCondition(kanan['condition'][0])
-                    
-                    dataRetrivalKiri = DataRetrieval(kiri['table'], kiri['columns'], Condition(conditionKiri["col"], conditionKiri["operator"], conditionKiri["value"]))
-                    dataRetrivalKanan = DataRetrieval(kanan['table'], kanan['columns'], Condition(conditionKanan["col"], conditionKanan["operator"], conditionKanan["value"]))
-                    rowsKiri = storageManager.read_block(dataRetrivalKiri)
-                    rowsKanan = storageManager.read_block(dataRetrivalKanan)
+                kiri = self.read_tree2(storageManager, node.childs[0])
+                kanan = self.read_tree2(storageManager, node.childs[1])
+                conditionKiri = self.parseCondition(kiri['condition'][0])
+                conditionKanan = self.parseCondition(kanan['condition'][0])
+                
+                dataRetrivalKiri = DataRetrieval(kiri['table'], kiri['columns'], Condition(conditionKiri["col"], conditionKiri["operator"], conditionKiri["value"]))
+                dataRetrivalKanan = DataRetrieval(kanan['table'], kanan['columns'], Condition(conditionKanan["col"], conditionKanan["operator"], conditionKanan["value"]))
+                rowsKiri = storageManager.read_block(dataRetrivalKiri)
+                rowsKanan = storageManager.read_block(dataRetrivalKanan)
 
-                    print(node.type, node.val)
-                    # gabung kiri dan kanan JOIN
-                    print(kiri)
-                    print(kanan)
-                    result = {"table": "", "condition": [], "columns": [], "rows": "rows"}
-                    return result
+                print(node.type, node.val)
+                # gabung kiri dan kanan JOIN
+                print(kiri)
+                print(kanan)
+                result = {"table": "", "condition": [], "columns": [], "rows": "rows"}
+                return result
+            
             elif node.type == "TABLE":
                 return {"table": node.val, "condition": [], "columns": [], "rows": None}
+            
             elif node.type == "SELECT":
                 result = self.read_tree2(storageManager, node.childs[0])
-                result["condition"].append(node.val)
-                return {"table": result["table"], "condition": result["condition"], "columns": result["columns"], "rows": None}
+                parsed_condition = self.parseCondition(node.val)
+                result["condition"] = Condition(parsed_condition[0]["operand"], parsed_condition[0]["operator"], parsed_condition[0]["value"]) # fix ini nanti
+                # result["condition"] = Condition("gpa", parsed_condition[0]["operator"], 2) # begini bisa
+                print(result["table"])
+                data_retrieve = DataRetrieval([result["table"]], [], [result["condition"]])
+                rows = storageManager.read_block(data_retrieve)
+                print(rows)
+                print(result)
+                return {"table": result["table"], "condition": result["condition"], "columns": result["columns"], "rows": rows}
             elif node.type == "PROJECT":
                 print("PROJECT")
                 result = self.read_tree2(storageManager, node.childs[0])
                 print(result)
                 if result["rows"] == None:
                     result["columns"].append(node.val)
+                    
                     return {"type": "PROJECT", "table": result["table"], "condition": result["condition"], "columns": result["columns"], "rows": None}
                 else:
                     # isi rows
@@ -108,7 +121,6 @@ class QueryProcessor:
                 result = self.read_tree2(node.childs[0])
                 column, value = map(str.strip, node.val.split("=", 1))
                 return {"table": result["table"], "value": value, "condition": result["condition"], "columns": column, "rows": None}
-                
 
             
     def execute_query(self, query: str, queryOptimizer: OptimizationEngine, concurencyManager: ConcurrencyControlManager, storageManager: StorageEngine):
@@ -137,8 +149,10 @@ class QueryProcessor:
             transaction_id = concurencyManager.begin_transaction()
             if parsedQuery is None:
                 return ExecutionResult(transaction_id, None, "Invalid query", None, query)
-            queryPlan = queryOptimizer.optimize_query(parsedQuery)
-            res = self.read_tree2(queryPlan.query_tree)
+            # queryPlan = queryOptimizer.optimize_query(parsedQuery)
+            # res = self.read_tree2(queryPlan.query_tree)
+
+            res = self.read_tree2(parsedQuery)
             if res == False:
                 concurencyManager.end_transaction(transaction_id)
                 self.execute_query(query, queryOptimizer, concurencyManager)
