@@ -65,11 +65,11 @@ class QueryProcessor:
                 print("JOIN")
                 if kiri["rows"] == None:
                     # conditionKiri = self.parseCondition(kiri['condition'][0])
-                    dataRetrivalKiri = DataRetrieval(kiri['table'], kiri['columns'], list())
+                    dataRetrivalKiri = DataRetrieval(list(kiri['table']), list(kiri['columns']), list())
                     rowsKiri = storageManager.read_block(dataRetrivalKiri)
                 if kanan["rows"] == None:
                     conditionKanan = self.parseCondition(kanan['condition'][0])
-                    dataRetrivalKanan = DataRetrieval(kanan['table'], kanan['columns'], list())
+                    dataRetrivalKanan = DataRetrieval(list(kanan['table']), list(kanan['columns']), list())
                     rowsKanan = storageManager.read_block(dataRetrivalKanan)
 
                 print(node.type, node.val)
