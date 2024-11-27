@@ -2,6 +2,7 @@ from QueryOptimizer.classes import *
 from StorageManager.classes import *
 from ConcurrencyControlManager.classes import *
 from dataclasses import dataclass
+import re
 
 @dataclass
 class Rows:
@@ -24,8 +25,27 @@ class QueryProcessor:
             "type": node.type,
             "val": node.val,
             "childs": [self.read_tree(child) for child in node.childs]
-        }
-    def read_tree2(self, node: Optional[QueryTree] = None):
+    }
+    def parseCondition(self,condition):
+        logical_regex = r'\s+(' + 'AND|OR' + r')\s+'
+        parts = re.split(logical_regex, condition)
+        clause_regex = re.compile(r"([\w\.]+)\s*([<>=]+)\s*(.+)")
+        result = []
+        for part in parts:
+            part = part.strip()
+            if part in ["AND", "OR"]:
+                result.append({"logical_operator": part})
+            else:
+                match = clause_regex.match(part)
+                if match:
+                    operand, operator, value = match.groups()
+                    result.append({
+                        "operand": operand,
+                        "operator": operator,
+                        "value": value
+                    })
+        return result
+    def read_tree2(self, storageManager: StorageEngine, node: Optional[QueryTree] = None, ):
         if node == None:
             return None
         else:   
@@ -34,11 +54,18 @@ class QueryProcessor:
             # condition = where
             # type = tipe query SELECT atau UPDATE
             if "JOIN" in node.type:
-                kiri = self.read_tree2(node.childs[0])
-                kanan = self.read_tree2(node.childs[1])
-                # read_blocks()
-                print("JOIN: ", node.val)
-                # gabung kiri dan kanan
+                kiri = self.read_tree2(storageManager, node.childs[0])
+                kanan = self.read_tree2(storageManager, node.childs[1])
+                conditionKiri = self.parseCondition(kiri['condition'][0])
+                conditionKanan = self.parseCondition(kanan['condition'][0])
+                
+                dataRetrivalKiri = DataRetrieval(kiri['table'], kiri['columns'], Condition(conditionKiri["col"], conditionKiri["operator"], conditionKiri["value"]))
+                dataRetrivalKanan = DataRetrieval(kanan['table'], kanan['columns'], Condition(conditionKanan["col"], conditionKanan["operator"], conditionKanan["value"]))
+                rowsKiri = storageManager.read_block(dataRetrivalKiri)
+                rowsKanan = storageManager.read_block(dataRetrivalKanan)
+
+                print(node.type, node.val)
+                # gabung kiri dan kanan JOIN
                 print(kiri)
                 print(kanan)
                 result = {"table": "", "condition": [], "columns": [], "rows": "rows"}
@@ -46,25 +73,33 @@ class QueryProcessor:
             elif node.type == "TABLE":
                 return {"table": node.val, "condition": [], "columns": [], "rows": None}
             elif node.type == "SELECT":
-                result = self.read_tree2(node.childs[0])
+                result = self.read_tree2(storageManager, node.childs[0])
                 result["condition"].append(node.val)
                 return {"table": result["table"], "condition": result["condition"], "columns": result["columns"], "rows": None}
             elif node.type == "PROJECT":
                 print("PROJECT")
-                result = self.read_tree2(node.childs[0])
+                result = self.read_tree2(storageManager, node.childs[0])
+                print(result)
                 if result["rows"] == None:
                     result["columns"].append(node.val)
                     return {"type": "PROJECT", "table": result["table"], "condition": result["condition"], "columns": result["columns"], "rows": None}
                 else:
                     # isi rows
-                    print("isi rows")
+                    result["columns"].append(node.val)
+
+                    # potong column pada rows
+                    return {"type": "PROJECT", "table": result["table"], "condition": result["condition"], "columns": result["columns"], "rows": "rows"}
             elif node.type == "UPDATE":
                 # update plan
                 print("UPDATE")
                 result = self.read_tree2(node.childs[0])
                 table_name = node.val
                 print(result)
-                return {"type": "UPDATE", "table": table_name, "value": result["value"], "condition": result["condition"], "columns": result["columns"], "rows": None}
+
+                datawrite = DataWrite(table_name, result['columns'], result['condition'], result['value'])
+                rows = storageManager.write_block(datawrite)
+
+                return {"type": "UPDATE", "table": table_name, "value": result["value"], "condition": result["condition"], "columns": result["columns"], "rows": rows}
             elif node.type == "SET":
                 print("SET")
                 result = self.read_tree2(node.childs[0])
@@ -72,7 +107,7 @@ class QueryProcessor:
                 return {"table": result["table"], "value": value, "condition": result["condition"], "columns": column, "rows": None}
 
             
-    def execute_query(self, query: str, queryOptimizer: OptimizationEngine, concurencyManager: ConcurrencyControlManager):
+    def execute_query(self, query: str, queryOptimizer: OptimizationEngine, concurencyManager: ConcurrencyControlManager, storageManager: StorageEngine):
         isBegin = query.startswith("BEGIN TRANSACTION")
         if isBegin:
             # begin transaction
@@ -94,7 +129,7 @@ class QueryProcessor:
             # tidak begin transaction
             parsedQuery = queryOptimizer.parse_query(query)
             parsedQuery.print_tree()
-            self.read_tree2(parsedQuery.query_tree)
+            self.read_tree2(storageManager, parsedQuery.query_tree)
             transaction_id = concurencyManager.begin_transaction()
             if parsedQuery is None:
                 return ExecutionResult(transaction_id, None, "Invalid query", None, query)

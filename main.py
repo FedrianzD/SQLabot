@@ -7,11 +7,11 @@ class SQLabot:
         self.queryProcessor = QueryProcessor()
         self.queryOptimizer = OptimizationEngine()
         self.concurrencyControlManager = ConcurrencyControlManager()
-        # self.storageManager = StorageManager()
+        self.storageManager = StorageEngine()
 
     def run(self):
         query = input("Enter query: ")
-        result = self.queryProcessor.execute_query(query, self.queryOptimizer, self.concurrencyControlManager)
+        result = self.queryProcessor.execute_query(query, self.queryOptimizer, self.concurrencyControlManager, self.storageManager)
         return result
     
 if __name__ == "__main__":
