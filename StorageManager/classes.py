@@ -206,7 +206,8 @@ class StorageEngine:
                 pass
 
         self._save_database(db)
-        return affected_rows    def get_stats(self, table: str):
+        return affected_rows    
+    def get_stats(self, table: str):
         # untuk sekarang, block hanya 1 dan file hanya 1
         db = self._read_database()
 
