@@ -5,6 +5,8 @@ from typing import List, Dict, Union, TypeVar, Generic
 
 T = TypeVar('T')
 
+# Masih akan banyak revisi, nanti akan perblock dan di-handle oleh storage manager
+
 class Condition:
     """
     Condition dipakai untuk menandakan kondisi apa yang digunakan untuk memilih data\n
@@ -126,28 +128,50 @@ class StorageEngine:
         print("Database written to disk") # for testing purposes
 
     def evaluate(self, conditions: List[Condition], row: dict):
+        passing = True
         for cond in conditions:
             if (cond.operator == '='):
-                return(row[cond.column] == cond.operand)
+                passing = passing and (row[cond.column] == cond.operand)
             elif (cond.operator == '<>'):
-                return(row[cond.column] != cond.operand)
+                passing = passing and (row[cond.column] != cond.operand)
             elif (cond.operator == '>'):
-                return(row[cond.column] > cond.operand)
+                passing = passing and (row[cond.column] > cond.operand)
             elif (cond.operator == '>='):
-                return(row[cond.column] >= cond.operand)
+                passing = passing and (row[cond.column] >= cond.operand)
             elif (cond.operator == '<'):
-                return(row[cond.column] < cond.operand)
+                passing = passing and (row[cond.column] < cond.operand)
             elif (cond.operator == '<='):
-                return(row[cond.column] <= cond.operand)
+                passing = passing and (row[cond.column] <= cond.operand)
+        return passing
         
+    def get_all_primary_values(self, db, table, keys):
+        return set([tuple([row[key] for key in keys]) for row in db[table]['rows']])
 
     def write_block(self, data_write: DataWrite):
         db = self._read_database()
-        if (data_write.condition is None): # insert
-            for table in db:
-                if (table == data_write.table.lower()):
-                    tablecols = [item[0] for item in db[table]['columns']]
+        affected_rows = 0
+
+        # cari table yang akan di-write
+        for table in db:
+            if (table == data_write.table.lower()):
+                tablecols = [item[0] for item in db[table]['columns']]
+                primary_keys = [item[0] for item in db[table]['columns'] if item[2] == 'PK']
+
+                if (data_write.condition is None): # insert
                     newrow = {}
+
+                    # proses Primary Key constraint
+                    if (not set(primary_keys).issubset(set(data_write.column))): # Primary Key tidak diisi
+                        print("The primary key has to be set")
+                        return 0
+            
+                    primary_values = self.get_all_primary_values(db, table, primary_keys)
+                    primary_tobe_inserted = [data_write.new_val[data_write.column.index(key)] for key in primary_keys]
+                    if (primary_tobe_inserted in primary_values): # duplicate value
+                        print("The primary key has to be unique")
+                        return 0
+                    
+                    # formatting data for insert
                     for i in range (len(tablecols)):
                         try:
                             i = data_write.column.index(tablecols[i])
@@ -155,23 +179,73 @@ class StorageEngine:
                         except:
                             newrow[tablecols[i]] = self.type_emptyval[db[table]['columns'][i][1][:7]]
                     db[table]['rows'].append(newrow)
-                else:
-                    pass
-        else: # update
-            for table in db:
-                if (table == data_write.table.lower()):
-                    tablecols = [item[0] for item in db[table]['columns']]
+                    affected_rows += 1;
+                
+                else: # update
+                    primary_tobe_changed = [item for item in primary_keys if item in data_write.column]
+                    primary_values = self.get_all_primary_values(db, table, primary_keys)
                     for i in range (len(db[table]['rows'])):
                         try:
                             if (self.evaluate(data_write.condition, db[table]['rows'][i])):
+                                # proses Primary Key constraint hanya jika ada primary key yang akan diubah
+                                if (primary_tobe_changed):
+                                    new_keys = tuple([data_write.new_val[data_write.column.index(primary_keys[k])] if primary_keys[k] in primary_tobe_changed else primary_values[i][k] for k in range(len(primary_keys))])
+                                    if (new_keys in primary_values):
+                                        print("The primary key has to be unique")
+                                        return 0
+                                    
                                 for j in range(len(data_write.column)):
                                     if (data_write.column[j] in tablecols):
                                         db[table]['rows'][i][data_write.column[j]] = data_write.new_val[j]
+                                
+                                affected_rows += 1
                         except:
                             print("Wrong operators")
-                            return False
-                else:
-                    pass
-        self._save_database(db)
-        return True
+                            return 0            
+            else:
+                pass
 
+        self._save_database(db)
+        return affected_rows    def get_stats(self, table: str):
+        # untuk sekarang, block hanya 1 dan file hanya 1
+        db = self._read_database()
+
+        table_data = db[table]
+        rows = table_data['rows']
+        columns = table_data['columns']
+
+        type_sizes = {
+            'int': 4,
+            'float': 4,
+            'char': 1,
+            'varchar': lambda n: n
+        }
+
+        n_r = len(rows)
+        b_r = 1
+        
+        total_length = 0
+        for row in rows:
+            for col, value in zip(columns, row.values()):
+                col_name, col_type, col_info = col
+                if col_type.startswith('varchar'):
+                    max_length = int(col_type.split('(')[1].strip(')'))
+                    total_length += type_sizes['varchar'](len(value) if isinstance(value, str) else max_length)
+                elif col_type in type_sizes:
+                    total_length += type_sizes[col_type]
+
+        l_r = total_length // n_r
+        f_r = n_r // b_r
+        
+        column_distinct_vals = {column[0]: set() for column in columns}
+
+        for row in rows:
+            for column in columns:
+                column_name = column[0]
+                value = row.get(column_name)
+                if value is not None:
+                    column_distinct_vals[column_name].add(value)
+
+        V_a_r = {column: len(values) for column, values in column_distinct_vals.items()}
+
+        return Statistic(n_r, b_r, l_r, f_r, V_a_r)
