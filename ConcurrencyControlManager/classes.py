@@ -55,6 +55,17 @@ class ConcurrencyControlManager:
     def log_object(self, object: Row, transaction_id: int):
         with self.lock:
             # tambahin lock ke self.locks[transaction_id] / upgrade lock, kemudian tambahkan object ke self.transactions[transaction_id].objects
+            # AI GENERATED CODE
+            # TODO: Benerin lagi
+            if object.id not in self.locks:
+                self.locks[object.id] = Lock()
+            lock = self.locks[object.id]
+            if lock.write_lock == transaction_id:
+                return
+            if transaction_id in lock.read_locks:
+                lock.read_locks.remove(transaction_id)
+            lock.write_lock = transaction_id
+            self.transactions[transaction_id].objects.append(object.id)
 
             return
 
