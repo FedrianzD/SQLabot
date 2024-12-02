@@ -51,6 +51,10 @@ VALID_QUERIES = [
     "UPDATE employee SET salary = salary + 1000;",
     "UPDATE employee SET salary = 50000, name = 'John';",  # Multiple SET not allowed
 
+
+    # LIMIT statements
+    "SELECT * FROM employee LIMIT 10;",
+
     # Transaction statements
     "BEGIN TRANSACTION;",
     "COMMIT;"
