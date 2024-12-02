@@ -370,6 +370,9 @@ class OptimizationEngine:
             "SELECT s.name, c.title FROM student AS s NATURAL JOIN enrollment AS e JOIN course AS c ON e.course_id = c.id",
             "SELECT * FROM employee ORDER BY salary DESC LIMIT 5",
             "SELECT * FROM employee ORDER BY name ASC",
+            "SELECT * FROM employee WHERE employee.id = 1 AND employee.name = 'Sugeng'",
+            "SELECT * FROM employee WHERE employee.id = 1 AND employee.name = 'Sugeng' AND employee.salary = 50000",
+            "SELECT * FROM employee, department WHERE employee.id = departmend.id"
 
         ]
         

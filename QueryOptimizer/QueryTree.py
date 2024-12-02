@@ -15,3 +15,8 @@ class QueryTree:
     def __str__(self):
         return f"{self.type}: {self.val}"
 
+    
+    def print_tree(self, level=0):
+        print(' ' * (level * 2) + str(self))
+        for child in self.childs:
+            child.print_tree(level + 1)
