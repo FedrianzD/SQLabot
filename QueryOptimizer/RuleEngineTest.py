@@ -159,6 +159,27 @@ class RuleEngineTest:
         print("\nAFTER (Complex):")
         optimized_tree.print_tree()
 
+    def test_swap_join(self):
+    
+        project = QueryTree("PROJECT", "*", [], None)
+        join = QueryTree("NESTED-LOOP-JOIN", "natural", [], project)
+        project.add_child(join)
+        
+        table_student = QueryTree("TABLE", "student", [], join)
+        table_enrollment = QueryTree("TABLE", "enrollment", [], join)
+        
+        join.add_child(table_student)
+        join.add_child(table_enrollment)
+        
+        print("BEFORE")
+        project.print_tree()
+        
+      
+        self.rule_engine.swap_join(join)
+        
+        print("AFTER")
+        project.print_tree()
+
 if __name__ == "__main__":
     test = RuleEngineTest()
     test.test_deconstruct_selection()
@@ -168,3 +189,4 @@ if __name__ == "__main__":
     test.test_restructure_natural_join()
     test.test_push_projection_through_join()
     test.test_push_projection_through_join_2()
+    test.test_swap_join()
