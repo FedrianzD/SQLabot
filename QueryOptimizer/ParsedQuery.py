@@ -9,7 +9,6 @@ class ParsedQuery:
         self.collect_tables(self.query_tree)  
       
     def collect_tables(self, node: QueryTree):
-
         if node.type == "TABLE":
 
             if node.val not in self.tables: 
