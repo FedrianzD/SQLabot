@@ -1,4 +1,5 @@
 from QueryTree import QueryTree
+import ParsedQuery
 
 class RuleEngine:
 
@@ -174,3 +175,11 @@ class RuleEngine:
             join_node.childs[1] = right_proj
         
         return tree
+
+  # Theta-join operations (and natural joins) are commutative
+
+    def swap_join(self, tree: QueryTree) -> QueryTree:
+        tree.childs[0],  tree.childs[1] = tree.childs[1],  tree.childs[0]
+        return tree
+  
+  
