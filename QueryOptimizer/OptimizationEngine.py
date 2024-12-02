@@ -1,7 +1,15 @@
+import sys
+import os
 from typing import List
-from QueryOptimizer.QueryTree import QueryTree, ParsedQuery
 
+from typing import List
+from QueryTree import QueryTree
+from ParsedQuery import ParsedQuery
+
+from StorageManager.classes import StorageEngine
 class OptimizationEngine:
+    
+
     def tokenize(self, query: str) -> List[str]:
         two_char_ops = ["<=", ">=", "<>"]
         special_chars = ["=", "<", ">", ",", "(", ")", "*"]
@@ -315,7 +323,10 @@ class OptimizationEngine:
         pass
 
     def get_cost(self, parsed_query: ParsedQuery) -> int:
-        pass
+        for table in parsed_query.tables:
+            storageEngine = StorageEngine()
+            
+
     def example_query(self):
         queries = [
             "SELECT id, name FROM employee WHERE employee.salary > 50000 AND employee.name = 'SUGENG'",
@@ -338,4 +349,9 @@ class OptimizationEngine:
             parsed_query = self.parse_query(query)
             print("Query Tree:\n")
             parsed_query.print_tree()
+            print(f"Tables: {parsed_query.tables}")
             print("\n")
+
+if __name__ == "__main__":
+    engine = OptimizationEngine()
+    engine.example_query()
