@@ -20,9 +20,13 @@ class QueryValidator:
             'BEGIN', 'TRANSACTION', 'COMMIT', 'AND', 'OR'
         }
         
-        # Regular expressions for various parts of queries
+        # Regex table and column 
         self.identifier_pattern = r'^[a-zA-Z_][a-zA-Z0-9_]*$'
+
+        # regex number value
         self.number_pattern = r'^-?\d*\.?\d+$'
+
+        # Regex for string value
         self.string_literal_pattern = r"^'[^']*'$"
 
     def validate_query(self, query: str) -> Tuple[bool, Optional[str]]:
@@ -297,7 +301,7 @@ class QueryValidator:
                         tokens.append(char)
                 else:
                     tokens.append(char)
-            # Handle special characters
+            # Handle special characters 
             elif char in '(),':
                 if current_token:
                     tokens.append(current_token)
@@ -317,15 +321,26 @@ class QueryValidator:
             tokens.append(current_token)
             
         return [token.strip() for token in tokens if token.strip()]
-
     def _validate_select_query(self, tokens: List[str]):
         """Validates SELECT query syntax and structure"""
         if len(tokens) < 4:  # Minimum: SELECT column FROM table
             raise Exception("Invalid SELECT query structure")
             
-        # Validate SELECT clause
+        paren_count = 0
+        for token in tokens:
+            if token == '(':
+                paren_count += 1
+            elif token == ')':
+                paren_count -= 1
+                if paren_count < 0:
+                    raise Exception("Unmatched closing parenthesis")
+        
+        if paren_count > 0:
+            raise Exception("Unclosed parenthesis in query")
+            # Validate SELECT clause
+            
         if tokens[0].upper() != 'SELECT':
-            raise Exception("Query must start with SELECT")
+                raise Exception("Query must start with SELECT")
             
         # Find FROM position
         try:
@@ -424,20 +439,37 @@ class QueryValidator:
             
         if expect_column and tokens:
             raise Exception("Column list ends with comma")
-
     def _validate_where_clause(self, tokens: List[str]):
-        """Validates WHERE clause conditions"""
+        """Validates WHERE clause conditions with support for parentheses"""
         if not tokens:
             raise Exception("Empty WHERE clause")
-            
+        
         i = 0
+        paren_count = 0
         expect_condition = True
         
         while i < len(tokens):
+            if tokens[i] == '(':
+                paren_count += 1
+                i += 1
+                expect_condition = True
+                continue
+                
+            if tokens[i] == ')':
+                if paren_count <= 0:
+                    raise Exception("Unmatched closing parenthesis")
+                paren_count -= 1
+                i += 1
+                expect_condition = False
+                continue
+                
             if expect_condition:
                 # Need at least 3 tokens for a condition (column operator value)
                 if i + 2 >= len(tokens):
                     raise Exception("Incomplete WHERE condition")
+                    
+                if tokens[i] == '(':
+                    continue
                     
                 # Validate column reference
                 column = tokens[i]
@@ -456,24 +488,31 @@ class QueryValidator:
                 # Validate value - can be literal, number, or qualified column
                 value = tokens[i + 2]
                 if not (self._is_number(value) or 
-                       self._is_string_literal(value) or
-                       (('.' in value) and len(value.split('.')) == 2 and 
+                    self._is_string_literal(value) or
+                    (('.' in value) and len(value.split('.')) == 2 and 
                         all(self._validate_identifier(p) for p in value.split('.')))):
                     raise Exception(f"Invalid value in condition: {value}")
                     
                 i += 3
                 expect_condition = False
             else:
-                # Expect AND between conditions
+                # Check for closing parenthesis
+                if tokens[i] == ')':
+                    continue
+                    
+                # Expect AND/OR between conditions
                 if i >= len(tokens):
                     break
-                if tokens[i].upper() != 'AND' and tokens[i].upper() != 'OR':
+                if tokens[i].upper() not in ('AND', 'OR'):
                     raise Exception("Conditions must be connected with AND or OR")
                 i += 1
                 expect_condition = True
-                
+
+        if paren_count > 0:
+            raise Exception("Unclosed parenthesis in WHERE clause")
+            
         if expect_condition and tokens:
-            raise Exception("WHERE clause ends with AND")
+            raise Exception("WHERE clause ends with logical operator")
 
     def _validate_update_query(self, tokens: List[str]):
         """Validates UPDATE query syntax and structure"""

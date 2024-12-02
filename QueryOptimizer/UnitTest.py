@@ -15,14 +15,17 @@ VALID_QUERIES = [
     "SELECT * FROM employee WHERE salary >= 50000 AND department = 'IT';",
     "SELECT * FROM employee WHERE e.salary <= 50000;",
     "SELECT * FROM employee WHERE salary <> 0;",
-    
+    "SELECT * FROM employee WHERE salary > 50000 AND name = 'John';",
+    "SELECT e.name, d.name FROM employee e JOIN department d ON e.dept_id = d.id WHERE e.salary >= 60000;",
+    "SELECT * FROM employee WHERE (salary > 50000 AND name = 'John') OR (salary < 40000 AND dept_id = 5);",
+    "UPDATE employee SET salary = salary * 1.1;"
+
     # SELECT with table aliases
     "SELECT e.id, e.name FROM employee AS e;",
     "SELECT s.id, l.name FROM student AS s, lecturer AS l WHERE s.lecturer_id = l.id;",
 
     # SELECT with JOINs
     "SELECT * FROM employee JOIN department ON employee.dept_id = department.id;",
-    "SELECT * FROM employee LEFT JOIN department ON employeee.id = ehe.id;",
     "SELECT * FROM employee e JOIN department d ON e.dept_id = d.id;",
     "SELECT e.id, d.name FROM employee e JOIN department d ON e.dept_id = d.id WHERE e.salary > 50000;",
 
@@ -66,6 +69,8 @@ INVALID_QUERIES = [
     "SELECT * FROM employee LIMIT 10",
     "SELECT * FROM;",
     "SELECT id salary > 50000 FROM employee;",
+    "SELECT * FROM employee LEFT JOIN department ON employeee.id = ehe.id;",
+
 
     # Invalid WHERE conditions
     "SELECT * FROM employee WHERE;",
@@ -94,6 +99,7 @@ INVALID_QUERIES = [
     "SELECT * FROM employee LIMIT -1;",
     "SELECT * FROM employee LIMIT 5.5;",
     "SELECT * FROM employee LIMIT 'abc';",
+    
     
     # Invalid UPDATE queries
     "UPDATE;",
