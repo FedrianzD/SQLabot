@@ -1,10 +1,16 @@
-import sys
-import os
 from typing import List
 
-from typing import List
 from QueryTree import QueryTree
 from ParsedQuery import ParsedQuery
+from enum import Enum
+
+class NodeType(Enum):
+    PROJECT = "PROJECT"
+    SELECT = "SELECT" 
+    TABLE = "TABLE"
+    NESTED_LOOP_JOIN = "NESTED-LOOP-JOIN"
+    UPDATE = "UPDATE"
+    SET = "SET"
 
 from StorageManager.classes import StorageEngine
 class OptimizationEngine:
@@ -154,7 +160,6 @@ class OptimizationEngine:
                             table_name = tokens[i]
                             i += 1
                             
-                            # Check for AS after JOIN
                             if i < len(tokens) and tokens[i] == "AS":
                                 alias = tokens[i + 1]
                                 alias_map[alias] = table_name
@@ -207,7 +212,6 @@ class OptimizationEngine:
                                 where_conditions.append(current_condition)
                                 current_condition = []
                             else:
-                                # Replace aliases in where conditions
                                 if '.' in tokens[i]:
                                     parts = tokens[i].split('.')
                                     if parts[0] in alias_map:
@@ -221,7 +225,6 @@ class OptimizationEngine:
                         if current_condition:
                             where_conditions.append(current_condition)
                         
-                        # Distribute WHERE conditions to its tables
                         tables_conditions = {}
                         
                         def collect_tables(node, tables_dict):
