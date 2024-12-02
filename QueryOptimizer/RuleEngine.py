@@ -179,7 +179,59 @@ class RuleEngine:
   # Theta-join operations (and natural joins) are commutative
 
     def swap_join(self, tree: QueryTree) -> QueryTree:
+        if tree.type != "NESTED-LOOP-JOIN":
+            return tree
         tree.childs[0],  tree.childs[1] = tree.childs[1],  tree.childs[0]
         return tree
-  
-  
+    
+
+     #  Theta joins are associative 
+    def restructure_theta_join(self, tree: QueryTree) -> QueryTree:
+        
+        if tree.type != "NESTED-LOOP-JOIN":
+            return tree
+            
+        
+        left_child = tree.childs[0] if len(tree.childs) > 0 else None
+        if not left_child or left_child.type != "NESTED-LOOP-JOIN":
+            return tree
+
+
+        E1 = left_child.childs[0]  
+        while E1.type == "SELECT":
+            E1 = E1.childs[0]
+        E1_top = left_child.childs[0] 
+        
+
+        E2 = left_child.childs[1]  
+        while E2.type == "SELECT":
+            E2 = E2.childs[0]
+        E2_top = left_child.childs[1]  
+        
+     
+        E3 = tree.childs[1]  
+        while E3.type == "SELECT":
+            E3 = E3.childs[0]
+        E3_top = tree.childs[1]  
+        
+        cond1 = left_child.val   
+        cond12 = tree.val          
+
+
+        new_right_join = QueryTree("NESTED-LOOP-JOIN", cond12, [], None)
+        new_right_join.add_child(E2_top) 
+        new_right_join.add_child(E3_top)  
+
+       
+        new_root_join = QueryTree("NESTED-LOOP-JOIN", cond1, [], tree.parent)
+        new_root_join.add_child(E1_top) 
+        new_root_join.add_child(new_right_join)
+    
+        if tree.parent:
+            for i, child in enumerate(tree.parent.childs):
+                if child == tree:
+                    tree.parent.childs[i] = new_root_join
+                    break
+        
+        return new_root_join
+        

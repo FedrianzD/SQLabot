@@ -6,14 +6,18 @@ class RuleEngineTest:
         self.rule_engine = RuleEngine()
 
     def test_deconstruct_selection(self):
+        project = QueryTree("PROJECT", "a, b, c", [], None)
         select = QueryTree("SELECT", "a > 3 AND b < 5 AND c = 7", [], None)
         child = QueryTree("TABLE", "table1", [], select)
         select.add_child(child)
+        project.add_child(select)
+        select.parent = project
         new_tree = self.rule_engine.deconstruct_selection(select)
+        print("\nDECONSTRUCT SELECTION\n")
         print("BEFORE")
         select.print_tree()
         print("AFTER")
-        new_tree.print_tree()
+        project.print_tree()
 
 
     def test_swap_selection(self):
@@ -22,10 +26,11 @@ class RuleEngineTest:
         project.add_child(select_parent)
         select_child = QueryTree("SELECT", "b < 5", [], select_parent)
         select_parent.add_child(select_child)
+        print("\nSWAP SELECTION\n")
+        print("BEFORE")
         project.print_tree()
         new_tree = self.rule_engine.swap_selection(select_parent)
-        print("BEFORE")
-        select_parent.print_tree()
+       
         print("AFTER")
         project.print_tree()
 
@@ -75,7 +80,7 @@ class RuleEngineTest:
 
         join.add_child(select1)
         join.add_child(select3)
-        
+        print("\nMULTIPLE SELECTION JOIN\n")
         print("BEFORE (Multiple Selections):")
         project.print_tree()
 
@@ -105,7 +110,7 @@ class RuleEngineTest:
         lower_join.add_child(table_B)
         top_join.add_child(lower_join)
         top_join.add_child(table_C)
-        
+        print("\nRESTRUCTURE NATURAL JOIN\n")
         print("BEFORE (Left-deep tree):")
         project.print_tree()
         
@@ -127,7 +132,7 @@ class RuleEngineTest:
         
         join.add_child(table_student)
         join.add_child(table_enrollment)
-        
+        print("\nPUSH PROJECTION THROUGH JOIN\n")
         print("BEFORE:")
         project.print_tree()
         
@@ -149,7 +154,7 @@ class RuleEngineTest:
         
         join.add_child(table_student)
         join.add_child(table_enrollment)
-        
+        print("\nPUSH PROJECTION THROUGH JOIN\n")
         print("BEFORE (Complex):")
         project.print_tree()
         
@@ -170,7 +175,7 @@ class RuleEngineTest:
         
         join.add_child(table_student)
         join.add_child(table_enrollment)
-        
+        print("\nSWAP JOIN\n")
         print("BEFORE")
         project.print_tree()
         
@@ -179,6 +184,47 @@ class RuleEngineTest:
         
         print("AFTER")
         project.print_tree()
+
+    def test_restructure_theta_join(self):
+
+        project_node = QueryTree("PROJECT", "*", [], None)
+        
+
+        top_join = QueryTree("NESTED-LOOP-JOIN", "department.project_id = project.id", [], project_node)
+        project_node.add_child(top_join)
+        
+
+        lower_join = QueryTree("NESTED-LOOP-JOIN", "employee.dept_id = department.id", [], top_join)
+        
+  
+        select_emp = QueryTree("SELECT", "employee.salary > 50000", [], lower_join)
+        table_employee = QueryTree("TABLE", "employee", [], select_emp)
+        select_emp.add_child(table_employee)
+        
+    
+        select_dept = QueryTree("SELECT", "department.location = 'NY'", [], lower_join)
+        table_department = QueryTree("TABLE", "department", [], select_dept)
+        select_dept.add_child(table_department)
+        
+  
+        select_proj = QueryTree("SELECT", "project.budget > 100000", [], top_join)
+        table_project = QueryTree("TABLE", "project", [], select_proj)
+        select_proj.add_child(table_project)
+        
+
+        lower_join.add_child(select_emp)
+        lower_join.add_child(select_dept)
+        top_join.add_child(lower_join)
+        top_join.add_child(select_proj)
+        print("\nRESTRUCTURE THETA JOIN\n")
+        print("BEFORE")
+        project_node.print_tree()
+        
+
+        optimized_join = self.rule_engine.restructure_theta_join(top_join)
+        
+        print("AFTER")
+        project_node.print_tree()
 
 if __name__ == "__main__":
     test = RuleEngineTest()
@@ -190,3 +236,4 @@ if __name__ == "__main__":
     test.test_push_projection_through_join()
     test.test_push_projection_through_join_2()
     test.test_swap_join()
+    test.test_restructure_theta_join()
