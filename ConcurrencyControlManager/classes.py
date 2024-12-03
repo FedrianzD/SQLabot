@@ -76,7 +76,7 @@ class ConcurrencyControlManager:
         )  # Store per key-value timestamps
         self.timestamp_counter = 0  # timestamp
         self.transaction_counter = 0  # transaction counter
-        self.concurrency_control = "timestamp-based"  # mechanism yang dipilih (bonus)
+        self.concurrency_control = "lock-based"  # mechanism yang dipilih (bonus)
         self.versions: List[Version] = (
             []
         )  # List of versions for multi-version timestamp ordering
@@ -112,105 +112,82 @@ class ConcurrencyControlManager:
                     f"Write TS={self.global_timestamps[key][value].write_timestamp}"
                 )
 
-    def log_object(self, object: Row, transaction_id: int):
+    def log_object(self, object: Row, transaction_id: int, action: Action):
         # with self.lock:
-        # tambahin lock ke self.locks[transaction_id] / upgrade lock, kemudian tambahkan object ke self.transactions[transaction_id].objects
         if object.id not in self.locks:
             self.locks[object.id] = Lock()
         lock = self.locks[object.id]
-        if lock.write_lock == transaction_id:
-            return
-        if transaction_id in lock.read_locks:
-            lock.read_locks.remove(transaction_id)
-        lock.write_lock = transaction_id
-        self.transactions[transaction_id].objects.append(object.id)
 
+        if action == Action.WRITE:
+            if lock.write_lock == transaction_id:
+                return
+            if transaction_id in lock.read_locks:
+                lock.read_locks.remove(transaction_id)
+            lock.write_lock = transaction_id
+        elif action == Action.READ:
+            if transaction_id in lock.read_locks:
+                return
+            else:
+                lock.read_locks.append(transaction_id)
+
+        self.transactions[transaction_id].objects.append(object.id)
         return
 
     def validate_object(
         self, object: Row, transaction_id: int, action: Action
     ) -> Response:
-        # with self.lock:
         print(
             f"Validating object {object.id} for transaction {transaction_id} with action {action}"
         )
-        if transaction_id not in self.transactions:
-            raise ValueError(f"Transaction ID not found: {transaction_id}")
-        # Asumsi algoritma wound-wait
-        lock = self.locks.get(object.id, Lock())
-        current_transaction = self.transactions[transaction_id]
         if self.concurrency_control == "lock-based":
+            if transaction_id not in self.transactions:
+                return Response(allowed=False, transaction_id=transaction_id)
+            current_transaction = self.transactions[transaction_id]
             if action == Action.READ:
-                # Validasi, kalau butuh panggil log_object() buat pasang lock nya
-                # kalau gagal bisa abort/rollback
-                # Check if the object is write-locked by another transaction
-                if lock.write_lock is not None and lock.write_lock != transaction_id:
-                    # Wound-wait: Abort if the current transaction has a higher timestamp
-                    if (
-                        current_transaction.timestamp
-                        < self.transactions[lock.write_lock].timestamp
-                    ):
-                        # Abort conflicting transaction
-                        self.end_transaction(lock.write_lock)
-                        return Response(allowed=False, transaction_id=transaction_id)
-                    else:
-                        # Abort current transaction
-                        self.end_transaction(transaction_id)
-                        return Response(allowed=False, transaction_id=transaction_id)
+                while True:
+                    with self.lock:
+                        if (not transaction_id in self.transactions):
+                            return Response(allowed=False, transaction_id=transaction_id)
 
-                # Grant read lock
-                if transaction_id not in lock.read_locks:
-                    lock.read_locks.append(transaction_id)
-                    self.log_object(object, transaction_id)
+                        lock = self.locks.get(object.id, Lock())
+                        if lock.write_lock is not None and lock.write_lock != transaction_id:
+                            if current_transaction.timestamp < self.transactions[lock.write_lock].timestamp:
+                                self.end_transaction(lock.write_lock)
+                            else:
+                                continue
+                        self.log_object(object, transaction_id, action)
+                        return Response(allowed=True, transaction_id=transaction_id)
 
-                return Response(allowed=True, transaction_id=transaction_id)
+
             elif action == Action.WRITE:
-                # Validasi, kalau butuh panggil log_object() buat pasang lock nya
-                # kalau gagal bisa abort/rollback
-                # kalau berhasil write log (?)
+                while True:
+                    with self.lock:
+                        if (not transaction_id in self.transactions):
+                            return Response(allowed=False, transaction_id=transaction_id)
+                        lock = self.locks.get(object.id, Lock())
+                        if (
+                            lock.write_lock is not None and lock.write_lock != transaction_id or
+                            any(t_id != transaction_id for t_id in lock.read_locks)
+                        ):
+                            write_wound = lock.write_lock is not None and current_transaction.timestamp < self.transactions[lock.write_lock].timestamp
+                            read_wound = all(
+                                current_transaction.timestamp < self.transactions[t_id].timestamp
+                                for t_id in lock.read_locks if t_id != transaction_id
+                            )
+                            if write_wound and read_wound:
+                                if write_wound:
+                                    self.end_transaction(lock.write_lock)
 
-                # Check for write or read locks by other transactions
-                if (
-                    lock.write_lock is not None
-                    and lock.write_lock != transaction_id
-                    or any(t_id != transaction_id for t_id in lock.read_locks)
-                ):
-                    # Wound-wait: Abort conflicting transactions if needed
-                    if (
-                        lock.write_lock is not None
-                        and current_transaction.timestamp
-                        < self.transactions[lock.write_lock].timestamp
-                    ):
-                        # Abort conflicting write-lock holder
-                        self.end_transaction(lock.write_lock)
-                        return Response(allowed=False, transaction_id=transaction_id)
-                    elif any(
-                        current_transaction.timestamp
-                        < self.transactions[t_id].timestamp
-                        for t_id in lock.read_locks
-                        if t_id != transaction_id
-                    ):
-                        # Abort conflicting read-lock holders
-                        for t_id in lock.read_locks:
-                            if (
-                                t_id != transaction_id
-                                and current_transaction.timestamp
-                                < self.transactions[t_id].timestamp
-                            ):
-                                self.end_transaction(t_id)
-                                return Response(
-                                    allowed=False, transaction_id=transaction_id
-                                )
-                    else:
-                        # Abort current transaction
-                        self.end_transaction(transaction_id)
-                        return Response(allowed=False, transaction_id=transaction_id)
+                                if read_wound:
+                                    for t_id in lock.read_locks:
+                                        if t_id != transaction_id and current_transaction.timestamp < self.transactions[t_id].timestamp:
+                                            self.end_transaction(t_id)
+                            else:
+                                continue
 
-                    # Grant write lock
-                    lock.read_locks.clear()  # Clear read locks
-                    self.log_object(object, transaction_id)
-
-            return Response(allowed=True, transaction_id=transaction_id)
+                        lock.read_locks.clear()
+                        self.log_object(object, transaction_id, action)
+                        return Response(allowed=True, transaction_id=transaction_id)
 
         elif self.concurrency_control == "timestamp-based":
             for key, value in object.data.items():
@@ -316,7 +293,7 @@ class ConcurrencyControlManager:
                 return Response(allowed=True, transaction_id=transaction_id)
 
         # Kalo false (default behaviour)
-        return Response(allowed=False, transaction_id=transaction_id)
+        # return Response(allowed=False, transaction_id=transaction_id)
 
     def end_transaction(self, transaction_id: int):
         if transaction_id not in self.transactions:
@@ -337,5 +314,5 @@ class ConcurrencyControlManager:
                         # No explicit release needed, but you might log or reset transaction associations here if necessary
                         pass
 
-            # Remove transaction from self.transactions
-            del self.transactions[transaction_id]
+        # Remove transaction from self.transactions
+        del self.transactions[transaction_id]
