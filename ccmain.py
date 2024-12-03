@@ -14,6 +14,7 @@ class SQLabot:
         # self.queryOptimizer = OptimizationEngine()
         self.concurrencyControlManager = ConcurrencyControlManager()
         self.threads = []  # Shared list of threads
+        self.finished = 0
 
     def run_rows(self, rows: Rows):
         transaction_id = self.concurrencyControlManager.begin_transaction()
@@ -44,23 +45,56 @@ class SQLabot:
 
         if response.allowed:
             print(f"Transaction {transaction_id} completed successfully")
-            self.concurrencyControlManager.end_transaction(transaction_id)
+            with self.concurrencyControlManager.lock:
+                if transaction_id in self.concurrencyControlManager.transactions:
+                    self.concurrencyControlManager.end_transaction(transaction_id)
+            self.finished += 1
 
 
 if __name__ == "__main__":
-    rows1 = Rows(
-        [Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2
-    )
-    rows2 = Rows(
-        [Row(id=1, data={"name": "Alice"}), Row(id=4, data={"name": "Bob"})], 2
-    )
-    rows3 = Rows(
-        [Row(id=1, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2
-    )
+    rowss = [
+        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
+        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
+        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
+        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
+        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
+        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
+        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
+        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
+        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
+        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
+        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
+        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
+        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
+        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
+        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
+        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
+        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
+        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
+        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
+        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
+        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
+        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
+        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
+        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
+        
+    ]
 
     # Iterate all rows concurrently
     sqlabot = SQLabot()
-    for rows in [rows1, rows2, rows3]:
+    for rows in rowss:
         thread = threading.Thread(target=sqlabot.run_rows, args=(rows,))
         sqlabot.threads.append(thread)
         thread.start()
@@ -68,3 +102,6 @@ if __name__ == "__main__":
     # Wait for all threads to finish
     for thread in sqlabot.threads:
         thread.join()
+
+    print("finished: ", sqlabot.finished)
+    print("expected: ", len(rowss))
