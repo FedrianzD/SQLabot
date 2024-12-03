@@ -1,6 +1,6 @@
 # Ini buat file testing nya anak CC Manager (KOMPONEN LAIN JANGAN PAKE)
 from QueryProcessor.classes import *
-from QueryOptimizer.classes import *
+# from QueryOptimizer.classes import *
 from StorageManager.classes import *
 from ConcurrencyControlManager.classes import *
 import threading
@@ -11,7 +11,7 @@ import random
 class SQLabot:
     def __init__(self):
         self.queryProcessor = QueryProcessor()
-        self.queryOptimizer = OptimizationEngine()
+        # self.queryOptimizer = OptimizationEngine()
         self.concurrencyControlManager = ConcurrencyControlManager()
         self.threads = []  # Shared list of threads
 
