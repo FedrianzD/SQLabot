@@ -42,6 +42,7 @@ class Transaction:
     def __str__(self):
         return f"Transaction {self.transaction_id} ({self.state}) with objects: {self.objects}"
 
+
 # Define struct type for Version
 class Version:
     def __init__(self, data: dict, write_ts: int, read_ts: int, transaction_id: int):
@@ -49,6 +50,7 @@ class Version:
         self.write_ts = write_ts
         self.read_ts = read_ts
         self.transaction_id = transaction_id
+
 
 class ConcurrencyControlManager:
     def __init__(self):
@@ -60,7 +62,9 @@ class ConcurrencyControlManager:
         self.timestamp_counter = 0  # timestamp
         self.transaction_counter = 0  # transaction counter
         self.concurrency_control = "lock-based"  # mechanism yang dipilih (bonus)
-        self.versions: List[Version] = []  # List of versions for multi-version timestamp ordering
+        self.versions: List[Version] = (
+            []
+        )  # List of versions for multi-version timestamp ordering
 
     # Buat bonus kalau mau bikin
     def set_concurrency_control(self, mechanism: str):
@@ -79,18 +83,18 @@ class ConcurrencyControlManager:
 
     def log_object(self, object: Row, transaction_id: int):
         # with self.lock:
-            # tambahin lock ke self.locks[transaction_id] / upgrade lock, kemudian tambahkan object ke self.transactions[transaction_id].objects
-            if object.id not in self.locks:
-                self.locks[object.id] = Lock()
-            lock = self.locks[object.id]
-            if lock.write_lock == transaction_id:
-                return
-            if transaction_id in lock.read_locks:
-                lock.read_locks.remove(transaction_id)
-            lock.write_lock = transaction_id
-            self.transactions[transaction_id].objects.append(object.id)
-
+        # tambahin lock ke self.locks[transaction_id] / upgrade lock, kemudian tambahkan object ke self.transactions[transaction_id].objects
+        if object.id not in self.locks:
+            self.locks[object.id] = Lock()
+        lock = self.locks[object.id]
+        if lock.write_lock == transaction_id:
             return
+        if transaction_id in lock.read_locks:
+            lock.read_locks.remove(transaction_id)
+        lock.write_lock = transaction_id
+        self.transactions[transaction_id].objects.append(object.id)
+
+        return
 
     def validate_object(
         self, object: Row, transaction_id: int, action: Action
@@ -184,44 +188,44 @@ class ConcurrencyControlManager:
                     self.log_object(object, transaction_id)
 
                     return Response(allowed=True, transaction_id=transaction_id)
-            
+
             elif self.concurrency_control == "multiversion-timestamp":  # NOT TESTED YET
                 # Attribute self.versions used for version tracking
                 # Ensure self.versions is empty before starting (is this mandatory?)
                 if not self.versions:
                     self.versions = []
-                
+
                 # Sort versions by write timestamp (ascending order)
                 sorted_versions = sorted(self.versions, key=lambda v: v.write_ts)
-                
+
                 if action == Action.READ:
                     # Find the most recent version before transaction's timestamp
                     valid_version = None
                     for ver in sorted_versions:
                         # Check if value of ver.write_ts is valid (not None)
                         if ver.write_ts is None:
-                            raise ValueError("Invalid version write timestamp")                            
+                            raise ValueError("Invalid version write timestamp")
                         elif ver.write_ts <= current_transaction.timestamp:
                             valid_version = ver
                         else:
                             break
-                    
+
                     # If no valid version exists, reject read
                     if valid_version is None:
                         return Response(allowed=False, transaction_id=transaction_id)
-                    
+
                     # Create a new version for read tracking
                     new_version = Version(
-                        data = object.data,
-                        write_ts = current_transaction.timestamp,
-                        read_ts = current_transaction.timestamp,
-                        transaction_id = transaction_id
+                        data=object.data,
+                        write_ts=current_transaction.timestamp,
+                        read_ts=current_transaction.timestamp,
+                        transaction_id=transaction_id,
                     )
-                    
+
                     self.versions.append(new_version)
-                    
+
                     return Response(allowed=True, transaction_id=transaction_id)
-                
+
                 elif action == Action.WRITE:
                     # Check if write is allowed based on timestamps
                     for ver in sorted_versions:
@@ -230,22 +234,24 @@ class ConcurrencyControlManager:
                             raise ValueError("Invalid version write timestamp")
                         # Reject write if transaction timestamp is less than any read timestamp
                         elif ver.write_ts > current_transaction.timestamp:
-                            return Response(allowed=False, transaction_id=transaction_id)
-                    
+                            return Response(
+                                allowed=False, transaction_id=transaction_id
+                            )
+
                     # Create a new version for write
                     new_version = Version(
-                        data = object.data,
-                        write_ts = current_transaction.timestamp,
+                        data=object.data,
+                        write_ts=current_transaction.timestamp,
                         # Prevent reads of newer versions (represent an infinite integer in the form of float(inf))
-                        read_ts = float('inf'),  
-                        transaction_id = transaction_id
+                        read_ts=float("inf"),
+                        transaction_id=transaction_id,
                     )
-    
+
                     self.versions.append(new_version)
-                    
+
                     # Log the object for transaction tracking
                     self.log_object(object, transaction_id)
-                    
+
                     return Response(allowed=True, transaction_id=transaction_id)
 
         # Kalo false (default behaviour)
