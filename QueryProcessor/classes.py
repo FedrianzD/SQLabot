@@ -49,6 +49,12 @@ class QueryProcessor:
                         "value": value
                     })
         return result
+
+    def convert_value(self, value):
+        try:
+            return float(value)
+        except ValueError:
+            return value
     
     def read_tree2(self, storageManager: StorageEngine, node: Optional[QueryTree] = None, ):
         if node == None:
@@ -89,26 +95,28 @@ class QueryProcessor:
                 # result["condition"] = Condition(parsed_condition[0]["operand"], parsed_condition[0]["operator"], parsed_condition[0]["value"]) # fix ini nanti
                 # result["condition"] = Condition("gpa", parsed_condition[0]["operator"], 2) # begini bisa
                 print("SELECT")
-                data_retrieve = DataRetrieval([result["table"]], result["columns"], Condition(parsed_condition[0]["operand"], parsed_condition[0]["operator"], parsed_condition[0]["value"]))
+                conditions = [(Condition(parsed_condition[i]["operand"].split('.')[1], parsed_condition[i]["operator"], self.convert_value(parsed_condition[i]["value"]))) for i in range(len(parsed_condition))]
+                
+                    
+                data_retrieve = DataRetrieval([result["table"]], result["columns"], conditions)
                 rows = storageManager.read_block(data_retrieve)
-                print(rows)
-                print(result)
                 return {"table": result["table"], "condition": result["condition"], "columns": result["columns"], "rows": rows}
+            
             elif node.type == "PROJECT":
-                result = self.read_tree2(storageManager, node.childs[0])
+                result = self.read_tree2(storageManager, node.childs[0]) # pasti cuma 1 anak
                 print("PROJECT")
-                print(result)
+                result["columns"].extend(node.val.split(', '))
                 if result["rows"] == None:
-                    result["columns"].append(node.val)
-                    data_retrieve = DataRetrieval([result["table"]], result["columns"], [result["condition"]])
+                    data_retrieve = DataRetrieval([result["table"]], result["columns"], result["condition"])
                     rows = storageManager.read_block(data_retrieve)
                     return {"type": "PROJECT", "table": result["table"], "condition": result["condition"], "columns": result["columns"], "rows": rows}
                 else:
                     # isi rows
-                    result["columns"].append(node.val)
+                    # print(result["rows"])
 
                     # potong column pada rows
-                    return {"type": "PROJECT", "table": result["table"], "condition": result["condition"], "columns": result["columns"], "rows": "rows"}
+                    return {"type": "PROJECT", "table": result["table"], "condition": result["condition"], "columns": result["columns"], "rows":  result["rows"]}
+           
             elif node.type == "UPDATE":
                 # update plan
                 print("UPDATE")
@@ -149,20 +157,23 @@ class QueryProcessor:
             # tidak begin transaction
             parsedQuery = queryOptimizer.parse_query(query)
             parsedQuery.print_tree()
-            self.read_tree2(storageManager, parsedQuery.query_tree)
+
+            print('----------------')
+
+            res = self.read_tree2(storageManager, parsedQuery.query_tree)
             transaction_id = concurencyManager.begin_transaction()
             if parsedQuery is None:
                 return ExecutionResult(transaction_id, None, "Invalid query", None, query)
             # queryPlan = queryOptimizer.optimize_query(parsedQuery)
             # res = self.read_tree2(queryPlan.query_tree)
 
-            res = self.read_tree2(parsedQuery)
+            # res = self.read_tree2(parsedQuery) // CHANGED
             if res == False:
                 concurencyManager.end_transaction(transaction_id)
                 self.execute_query(query, queryOptimizer, concurencyManager)
             else:
                 # commit transaction
                 concurencyManager.end_transaction(transaction_id)
-                return ExecutionResult(transaction_id, None, "", None, query)
+                return ExecutionResult(transaction_id, None, "", res['rows'] , query)
         
         return
