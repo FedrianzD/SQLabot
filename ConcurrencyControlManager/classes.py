@@ -143,7 +143,7 @@ class ConcurrencyControlManager:
                 if not self.versions:
                     self.versions = []
                 
-                # Sort versions by write timestamp
+                # Sort versions by write timestamp (ascending order)
                 sorted_versions = sorted(self.versions, key=lambda v: v.write_ts)
                 
                 if action == Action.READ:
@@ -170,12 +170,6 @@ class ConcurrencyControlManager:
                         transaction_id = transaction_id
                     )
                     
-                    new_version = {
-                        'data': object.data,
-                        'write_ts': current_transaction.timestamp,
-                        'read_ts': current_transaction.timestamp,
-                        'transaction_id': transaction_id
-                    }
                     self.versions.append(new_version)
                     
                     return Response(allowed=True, transaction_id=transaction_id)
