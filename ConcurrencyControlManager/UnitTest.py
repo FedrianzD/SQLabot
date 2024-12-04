@@ -40,6 +40,41 @@ if __name__ == "__main__":
         actions=['R', 'W', 'R', 'W']
     )
 
+    # Test Case 1
+    # rows1 = Rows(
+    # data=[
+    #     Row(id=1, data={"name": "ItemA"}),  # T1: Read(ItemA)
+    #     Row(id=2, data={"name": "ItemB"}),  # T1: Write(ItemB)
+    # ],
+    # actions=['R', 'W']
+    # )
+
+    # rows2 = Rows(
+    #     data=[
+    #         Row(id=2, data={"name": "ItemB"}),  # T2: Read(ItemB)
+    #         Row(id=1, data={"name": "ItemA"}),  # T2: Write(ItemA)
+    #     ],
+    #     actions=['R', 'W']
+    # )
+
+    # rows3 = Rows(
+    #     data=[
+    #         Row(id=3, data={"name": "ItemC"}),  # T3: Write(ItemC)
+    #         Row(id=1, data={"name": "ItemA"}),  # T3: Write(ItemA)
+    #     ],
+    #     actions=['W', 'W']
+    # )
+
+    # rows4 = Rows(
+    #     data=[
+    #         Row(id=4, data={"name": "ItemD"}),  # T4: Read(ItemD)
+    #         Row(id=3, data={"name": "ItemC"}),  # T4: Read(ItemC)
+    #     ],
+    #     actions=['R', 'R']
+    # )
+
+
+    # Test Case 2
     # rows1 = Rows(
     #     data=[
     #         Row(id=1, data={"name": "Q"}), 
