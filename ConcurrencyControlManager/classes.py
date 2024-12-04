@@ -318,17 +318,31 @@ class ConcurrencyControlManager:
         # Release locks for the transaction
         for object_id in self.transactions[transaction_id].objects:
             lock = self.locks.get(object_id, Lock())
+            
+            # Release write lock if held by the transaction
             if lock.write_lock == transaction_id:
                 lock.write_lock = None
+            
+            # Remove transaction ID from read locks
             if transaction_id in lock.read_locks:
                 lock.read_locks.remove(transaction_id)
+            
+            # Remove lock entry if it is no longer needed
+            if not lock.read_locks and lock.write_lock is None:
+                del self.locks[object_id]
 
-            if self.concurrency_control == "timestamp-based":
-                # For timestamp-based, clean up any references or dependencies
-                for object_id in self.transactions[transaction_id].objects:
-                    if object_id in self.global_timestamps:
-                        # No explicit release needed, but you might log or reset transaction associations here if necessary
-                        pass
+        # Cleanup timestamp-based resources if applicable
+        if self.concurrency_control == "timestamp-based":
+            for object_id in self.transactions[transaction_id].objects:
+                if object_id in self.global_timestamps:
+                    # No explicit release needed, but you might log or reset transaction associations here if necessary
+                    # Perform any necessary cleanup or reset specific to timestamps
+                    del self.global_timestamps[object_id]
 
-        # Remove transaction from self.transactions
+        # Remove the transaction from the mapping
         del self.transactions[transaction_id]
+        
+        # Cleanup mapping_action_by_transaction_id
+        if transaction_id in self.mapping_action_by_transaction_id:
+            del self.mapping_action_by_transaction_id[transaction_id]
+
