@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from enum import Enum
 from ..QueryProcessor.classes import ExecutionResult
+from ..StorageManager.classes import StorageEngine, DataWrite, Condition
 import os
 import pickle
 from typing import List, Dict, Union, TypeVar, Generic, Optional
@@ -16,15 +17,17 @@ class ActionEnum(Enum):
 class FailureRecovery:
     def __init__(self):
         self.buffer = []
+        self.__maxBufferSize = 1000
         self.__logBuffer = []
         self.__maxLogBufferSize = 1000
 
     def write_log(
         self,
-        executionResult: ExecutionResult,
-        table: str,
-        primary_key: any,
-        column: str,
+        executionResult: ExecutionResult=None,
+        table: str=None,
+        primary_key: any=None,
+        column: str=None,
+        checkpoint: bool=False,
     ):
         log = LogEntry(
             executionResult.transaction_id,
@@ -34,6 +37,7 @@ class FailureRecovery:
             column,
             executionResult.old_value,
             executionResult.new_value,
+            checkpoint
         )
         if len(self.__logBuffer) >= self.__maxLogBufferSize:
             self.__saveBuffer()
@@ -42,9 +46,16 @@ class FailureRecovery:
     def recover():
         pass
 
-    def __save_checkpoint():
+    def __save_checkpoint(self):
+        for i in range(len(self.buffer)):
+            condition = Condition(self.buffer[i].column, "=", self.buffer[i].table['rows'][i])
+            StorageEngine.write_block(DataWrite(self.buffer[i].table, self.buffer[i].column, condition, self.buffer[i].table['rows'][i]))
 
-        pass
+        self.write_log(checkpoint=True)
+        self.buffer = []
+
+        print("Checkpoint saved")
+        return
 
     def __saveBuffer(self):
         try:
@@ -76,3 +87,4 @@ class LogEntry:
     field: str
     old_value: any
     new_value: any
+    chekcpoint: bool = False
