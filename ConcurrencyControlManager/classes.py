@@ -80,6 +80,9 @@ class ConcurrencyControlManager:
         self.versions: List[Version] = (
             []
         )  # List of versions for multi-version timestamp ordering
+        self.mapping_action_by_transaction_id: Dict[int, Action] = (
+            {}
+        )
 
     # Buat bonus kalau mau bikin
     def set_concurrency_control(self, mechanism: str):
@@ -112,11 +115,14 @@ class ConcurrencyControlManager:
                     f"Write TS={self.global_timestamps[key][value].write_timestamp}"
                 )
 
-    def log_object(self, object: Row, transaction_id: int, action: Action):
+    def log_object(self, object: Row, transaction_id: int):
         # with self.lock:
         if object.id not in self.locks:
             self.locks[object.id] = Lock()
         lock = self.locks[object.id]
+
+        # Retrieve the action associated with this transaction ID
+        action = self.mapping_action_by_transaction_id.get(transaction_id)
 
         if action == Action.WRITE:
             if lock.write_lock == transaction_id:
@@ -143,6 +149,10 @@ class ConcurrencyControlManager:
             if transaction_id not in self.transactions:
                 return Response(allowed=False, transaction_id=transaction_id)
             current_transaction = self.transactions[transaction_id]
+
+            # Map the action to the transaction ID
+            self.mapping_action_by_transaction_id[transaction_id] = action
+
             if action == Action.READ:
                 while True:
                     with self.lock:
@@ -155,7 +165,7 @@ class ConcurrencyControlManager:
                                 self.end_transaction(lock.write_lock)
                             else:
                                 continue
-                        self.log_object(object, transaction_id, action)
+                        self.log_object(object, transaction_id)
                         return Response(allowed=True, transaction_id=transaction_id)
 
 
@@ -186,10 +196,13 @@ class ConcurrencyControlManager:
                                 continue
 
                         lock.read_locks.clear()
-                        self.log_object(object, transaction_id, action)
+                        self.log_object(object, transaction_id)
                         return Response(allowed=True, transaction_id=transaction_id)
 
         elif self.concurrency_control == "timestamp-based":
+            # Map the action to the transaction ID
+            self.mapping_action_by_transaction_id[transaction_id] = action
+
             for key, value in object.data.items():
                 # Check if key-value pair exists in global_timestamps
                 if (
@@ -237,6 +250,9 @@ class ConcurrencyControlManager:
 
             # Sort versions by write timestamp (ascending order)
             sorted_versions = sorted(self.versions, key=lambda v: v.write_ts)
+
+            # Map the action to the transaction ID
+            self.mapping_action_by_transaction_id[transaction_id] = action
 
             if action == Action.READ:
                 # Find the most recent version before transaction's timestamp
