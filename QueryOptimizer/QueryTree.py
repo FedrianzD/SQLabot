@@ -1,5 +1,5 @@
 from typing import List, Optional
-from Nodes import NodeType, ConditionNode, ConditionLeaf, ConditionOperator
+from .Nodes import NodeType, ConditionNode, ConditionLeaf, ConditionOperator
 
 class QueryTree:
     def __init__(self, type: str, val, childs: List['QueryTree'], parent: Optional['QueryTree']):

@@ -1,6 +1,7 @@
+from QueryOptimizer.Nodes import ConditionLeaf, ConditionNode, ConditionOperator
 from QueryOptimizer.QueryTree import QueryTree
 from StorageManager.classes import *
-from QueryOptimizer.ParseEngine import OptimizationEngine
+from QueryOptimizer.ParseEngine import ParseEngine
 from ConcurrencyControlManager.classes import *
 from dataclasses import dataclass
 import re
@@ -26,7 +27,7 @@ class QueryProcessor:
     def __init__(self):
         self.map = {}
 
-    def parseCondition(self,condition):
+    def parseCondition(self, condition):
         logical_regex = r'\s+(' + 'AND|OR' + r')\s+'
         parts = re.split(logical_regex, condition)
         clause_regex = re.compile(r"([\w\.]+)\s*([<>=]+)\s*(.+)")
@@ -93,6 +94,43 @@ class QueryProcessor:
             return float(value)
         except ValueError:
             return value
+        
+    def print_tree(self, level=0, node: Optional[QueryTree] = None):
+        indent = '  ' * level
+        if isinstance(node.val, ConditionNode):
+            print("UEBUWOFKKJFJ")
+            condition_str = self.condition_node_to_string(node.val)
+        else:
+            condition_str = node.val
+        print(f"{indent}{node.type}: {condition_str}")
+        for child in node.childs:
+            child.print_tree(level + 1)
+
+    def condition_node_to_string(self, node: ConditionNode) -> str:
+        if isinstance(node, ConditionLeaf):
+            return node.condition
+        elif isinstance(node, ConditionOperator):
+            left_str = self.condition_node_to_string(node.left)
+            right_str = self.condition_node_to_string(node.right)
+            return f"({left_str} {node.operator} {right_str})"
+        
+    def read_condition(self, node: ConditionNode, ):
+        if isinstance(node, ConditionLeaf):
+            return node.condition
+        elif isinstance(node, ConditionOperator):
+            if (node.operator == "AND"):
+                left_str = self.read_condition(node.left)
+                right_str = self.read_condition(node.right)
+                # parsed_condition = self.parseCondition()
+                print(f"({left_str} {node.operator} {right_str})")
+
+            elif (node.operator == "OR"):
+                print(f"({left_str} {node.operator} {right_str})")
+            
+            # return Rows nanti
+            return None
+
+
     
     def read_tree(self, storageManager: StorageEngine, node: Optional[QueryTree] = None):
         if node == None:
@@ -140,6 +178,10 @@ class QueryProcessor:
             
             elif node.type == "SELECT":
                 result = self.read_tree(storageManager, node.childs[0])
+                if isinstance(node.val, ConditionNode):
+                    self.print_tree(level=0, node=node)
+                    # rows = self.read_condition(node=node.val)
+
                 parsed_condition = self.parseCondition(node.val)
                 conditions = [(Condition(parsed_condition[i]["operand"].split('.')[1], parsed_condition[i]["operator"], self.convert_value(parsed_condition[i]["value"]))) for i in range(len(parsed_condition))]
                 
@@ -198,7 +240,7 @@ class QueryProcessor:
                 
                 return {"rows": result["rows"]}
             
-    def execute_query(self, query: str, queryOptimizer: OptimizationEngine, concurencyManager: ConcurrencyControlManager, storageManager: StorageEngine):
+    def execute_query(self, query: str, queryOptimizer: ParseEngine, concurencyManager: ConcurrencyControlManager, storageManager: StorageEngine):
         isBegin = query.startswith("BEGIN TRANSACTION")
         if isBegin:
             # begin transaction

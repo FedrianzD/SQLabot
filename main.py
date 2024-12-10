@@ -1,11 +1,11 @@
-from QueryOptimizer.ParseEngine import OptimizationEngine
+from QueryOptimizer.ParseEngine import ParseEngine
 from QueryProcessor.classes import *
 from StorageManager.classes import *
 from ConcurrencyControlManager.classes import *
 class SQLabot:
     def __init__(self):
         self.queryProcessor = QueryProcessor()
-        self.queryOptimizer = OptimizationEngine()
+        self.queryOptimizer = ParseEngine()
         self.concurrencyControlManager = ConcurrencyControlManager()
         self.storageManager = StorageEngine()
 

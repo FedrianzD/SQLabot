@@ -4,7 +4,7 @@ from typing import List, Optional
 from .QueryTree import QueryTree
 from .ParsedQuery import ParsedQuery
 from enum import Enum
-from Nodes import NodeType, ConditionNode, ConditionLeaf, ConditionOperator
+from .Nodes import NodeType, ConditionNode, ConditionLeaf, ConditionOperator
 
 class ParseEngine:
     def __init__(self):
