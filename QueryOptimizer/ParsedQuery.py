@@ -18,8 +18,4 @@ class ParsedQuery:
 
 
     def print_tree(self, node: Optional[QueryTree] = None, level: int = 0):
-        if node is None:
-            node = self.query_tree
-        print("  " * level + str(node))
-        for child in node.childs:
-            self.print_tree(child, level + 1)
+        self.query_tree.print_tree(level)

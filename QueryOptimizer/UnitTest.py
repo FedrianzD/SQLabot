@@ -26,7 +26,7 @@ VALID_QUERIES = [
 
     # SELECT with JOINs
     "SELECT * FROM employee JOIN department ON employee.dept_id = department.id;",
-    "SELECT * FROM employee e JOIN department d ON e.dept_id = d.id;",
+    "SELECT * FROM employee AS e JOIN department d ON e.dept_id = d.id;",
     "SELECT e.id, d.name FROM employee e JOIN department d ON e.dept_id = d.id WHERE e.salary > 50000;",
 
     # SELECT with ORDER BY
