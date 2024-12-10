@@ -75,7 +75,7 @@ class FailureRecovery:
                 idx -= 1
             return idx >= 0 and log_buffer[idx].action == ActionEnum.START
 
-        def load_logs_from_file():
+        def __load_logs_from_file():
             try:
                 with open("log.dat", "rb") as f:
                     return pickle.load(f)
@@ -89,17 +89,17 @@ class FailureRecovery:
             if not criteria.timestamp:
                 isStartFound = process_log_buffer(self.__logBuffer, lambda log_entry: log_entry.transaction_id == criteria.transaction_id and log_entry.action != ActionEnum.START)
                 if not isStartFound:
-                    logs = load_logs_from_file()
+                    logs = __load_logs_from_file()
                     isStartFound = process_log_buffer(logs, lambda log_entry: log_entry.transaction_id == criteria.transaction_id and log_entry.action != ActionEnum.START)
             else:
                 isStartFound = process_log_buffer(self.__logBuffer, lambda log_entry: log_entry.transaction_id == criteria.transaction_id and log_entry.timestamp > criteria.timestamp)
                 if not isStartFound:
-                    logs = load_logs_from_file()
+                    logs = __load_logs_from_file()
                     isStartFound = process_log_buffer(logs, lambda log_entry: log_entry.transaction_id == criteria.transaction_id and log_entry.timestamp > criteria.timestamp)
         elif criteria.timestamp:
             isStartFound = process_log_buffer(self.__logBuffer, lambda log_entry: log_entry.timestamp > criteria.timestamp)
             if not isStartFound:
-                logs = load_logs_from_file()
+                logs = __load_logs_from_file()
                 isStartFound = process_log_buffer(logs, lambda log_entry: log_entry.timestamp > criteria.timestamp)
         else:
             print("No recovery criteria found")
@@ -137,4 +137,34 @@ class FailureRecovery:
         if len(self.buffer) == self.__maxBufferSize:
             self.__save_checkpoint(storageManager)
         return self.buffer
+    
+    def recovery_system(self, storageManager: StorageEngine):
+        logs = self.__load_logs_from_file()
+        idx = len(logs) - 1
 
+        while not logs[idx].checkpoint:
+            idx -= 1
+        checked_index = idx + 1
+
+        for i in range(checked_index, len(logs)):
+            log_entry = logs[i]
+
+            if log_entry.action == ActionEnum.UPDATE:
+                storageManager.write_block(DataWrite(log_entry.table, log_entry.field, log_entry.primary_key, log_entry.new_value))
+        
+        undone_transactions = []
+        ignored_transactions = []
+        for i in range(len(logs), checked_index-1, -1):
+            log_entry = logs[i]
+
+            if log_entry.transaction_id not in undone_transactions and log_entry.transaction_id not in ignored_transactions:
+                if log_entry.action != ActionEnum.COMMIT and log_entry.action != ActionEnum.ABORT and log_entry.action != ActionEnum.START:
+                    undone_transactions.append(log_entry.transaction_id)
+                else:
+                    ignored_transactions.append(log_entry.transaction_id)
+            else:
+                continue
+
+        undone_transactions = sorted(undone_transactions, reverse=True)
+        for transaction_id in undone_transactions:
+            self.recover(storageManager, RecoverCriteria(transaction_id=transaction_id))
