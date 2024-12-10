@@ -250,3 +250,21 @@ class StorageEngine:
         V_a_r = {column: len(values) for column, values in column_distinct_vals.items()}
 
         return Statistic(n_r, b_r, l_r, f_r, V_a_r)
+
+    def delete_block(self, data_deletion: DataDeletion):
+        db = self._read_database()
+        affected_rows = 0
+
+        for table in db:
+            if table == data_deletion.table[0].lower():
+                rows = db[table]['rows']
+                new_rows = []
+                for row in rows:
+                    if not self.evaluate(data_deletion.conditions, row):
+                        new_rows.append(row)
+                    else:
+                        affected_rows += 1
+                db[table]['rows'] = new_rows
+
+        self._save_database(db)
+        return affected_rows
