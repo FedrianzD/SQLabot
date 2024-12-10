@@ -2,8 +2,8 @@ import os
 import sys
 from typing import List
 
-from QueryTree import QueryTree
-from ParsedQuery import ParsedQuery
+from .QueryTree import QueryTree
+from .ParsedQuery import ParsedQuery
 from enum import Enum
 
 

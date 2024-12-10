@@ -1,5 +1,5 @@
+from QueryOptimizer.ParseEngine import OptimizationEngine
 from QueryProcessor.classes import *
-from QueryOptimizer.main import *
 from StorageManager.classes import *
 from ConcurrencyControlManager.classes import *
 class SQLabot:

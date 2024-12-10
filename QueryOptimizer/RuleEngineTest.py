@@ -1,6 +1,6 @@
-from RuleEngine import RuleEngine
-from QueryTree import QueryTree
-from ParsedQuery import ParsedQuery
+from .RuleEngine import RuleEngine
+from .QueryTree import QueryTree
+from .ParsedQuery import ParsedQuery
 class RuleEngineTest:
     def __init__(self):
         self.rule_engine = RuleEngine()

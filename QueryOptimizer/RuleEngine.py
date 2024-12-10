@@ -1,5 +1,5 @@
-from QueryTree import QueryTree
-import ParsedQuery
+from .QueryTree import QueryTree
+from .ParsedQuery import ParsedQuery
 
 class RuleEngine:
 

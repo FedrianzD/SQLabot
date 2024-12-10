@@ -1,5 +1,6 @@
-from QueryOptimizer.main import *
+from QueryOptimizer.QueryTree import QueryTree
 from StorageManager.classes import *
+from QueryOptimizer.ParseEngine import OptimizationEngine
 from ConcurrencyControlManager.classes import *
 from dataclasses import dataclass
 import re
@@ -23,13 +24,6 @@ class QueryProcessor:
     def __init__(self):
         self.map = {}
 
-    def read_tree(self, node: Optional[QueryTree] = None):
-        return {
-            "type": node.type,
-            "val": node.val,
-            "childs": [self.read_tree(child) for child in node.childs]
-    }
-
     def parseCondition(self,condition):
         logical_regex = r'\s+(' + 'AND|OR' + r')\s+'
         parts = re.split(logical_regex, condition)
@@ -49,40 +43,66 @@ class QueryProcessor:
                         "value": value
                     })
         return result
+    
+    def nested_loop_join(rowsLeft, rowsRight, onLeft, onRight):
+        result = []
 
+        for left in rowsLeft:
+            for right in rowsRight:
+                if rowsLeft[onLeft] == rowsRight[onRight]:
+                    joined = {**left, **right}
+                    result.append(joined)
+
+        return result
+    
+    def cartesian(rowsLeft, rowsRight):
+        result = []
+
+        for left in rowsLeft:
+            for right in rowsRight:
+                joined = {**left, **right}
+                result.append(joined)
+
+        return result
+    
     def convert_value(self, value):
         try:
-            return float(value)
+            return float(value);
         except ValueError:
             return value
     
-    def read_tree2(self, storageManager: StorageEngine, node: Optional[QueryTree] = None, ):
+    def read_tree(self, storageManager: StorageEngine, node: Optional[QueryTree] = None):
         if node == None:
             return None
         
         else:   
-            # columns = atribut
-            # rows = data
-            # condition = where
-            # type = tipe query SELECT atau UPDATE
             if "JOIN" in node.type:
-                kiri = self.read_tree2(storageManager, node.childs[0])
-                kanan = self.read_tree2(storageManager, node.childs[1])
-                print("JOIN")
-                if kiri["rows"] == None:
-                    # conditionKiri = self.parseCondition(kiri['condition'][0])
-                    dataRetrivalKiri = DataRetrieval(list(kiri['table']), list(kiri['columns']), list())
-                    rowsKiri = storageManager.read_block(dataRetrivalKiri)
-                if kanan["rows"] == None:
-                    conditionKanan = self.parseCondition(kanan['condition'][0])
-                    dataRetrivalKanan = DataRetrieval(list(kanan['table']), list(kanan['columns']), list())
-                    rowsKanan = storageManager.read_block(dataRetrivalKanan)
+                left = self.read_tree(storageManager, node.childs[0])
+                right = self.read_tree(storageManager, node.childs[1])
 
-                print(node.type, node.val)
-                # gabung kiri dan kanan JOIN
-                # print(rowsKiri)
-                # print(rowsKanan)
-                result = {"table": "", "condition": [], "columns": [], "rows": "rows"}
+                if left["rows"] == None:
+                    dataRetrivalleft = DataRetrieval(list(left['table']), list(left['columns']), list())
+                    rowsleft = storageManager.read_block(dataRetrivalleft)
+                else:
+                    rowsleft = left["rows"]
+
+                if right["rows"] == None:
+                    dataRetrivalright = DataRetrieval(list(right['table']), list(right['columns']), list())
+                    rowsright = storageManager.read_block(dataRetrivalright)
+                else:
+                    rowsright = right["rows"]
+
+                if node.type == "NESTED-LOOP-JOIN":
+                    if  "=" in node.val:
+                        pattern = r"(\w+\.\w+)\s*=\s*(\w+\.\w+)"
+                        match = re.match(pattern, node.val)
+                        leftAtr = match.group(1)
+                        rightAtr = match.group(2)
+                        res = self.nested_loop_join(rowsleft, rowsright, leftAtr, rightAtr)
+                elif node.type == "CARTESIAN-PRODUCT":
+                    res = self.cartesian(rowsleft, rowsright)                            
+
+                result = {"table": "", "condition": [], "columns": [], "rows": res}
                 return result
             
             elif node.type == "TABLE":
@@ -90,7 +110,7 @@ class QueryProcessor:
                 return {"table": node.val, "condition": [], "columns": [], "rows": None}
             
             elif node.type == "SELECT":
-                result = self.read_tree2(storageManager, node.childs[0])
+                result = self.read_tree(storageManager, node.childs[0])
                 parsed_condition = self.parseCondition(node.val)
                 # result["condition"] = Condition(parsed_condition[0]["operand"], parsed_condition[0]["operator"], parsed_condition[0]["value"]) # fix ini nanti
                 # result["condition"] = Condition("gpa", parsed_condition[0]["operator"], 2) # begini bisa
@@ -103,34 +123,27 @@ class QueryProcessor:
                 return {"table": result["table"], "condition": result["condition"], "columns": result["columns"], "rows": rows}
             
             elif node.type == "PROJECT":
-                result = self.read_tree2(storageManager, node.childs[0]) # pasti cuma 1 anak
-                print("PROJECT")
+                result = self.read_tree(storageManager, node.childs[0]) 
                 result["columns"].extend(node.val.split(', '))
+                
                 if result["rows"] == None:
-                    data_retrieve = DataRetrieval([result["table"]], result["columns"], result["condition"])
+                    data_retrieve = DataRetrieval([result["table"]], result["columns"])
                     rows = storageManager.read_block(data_retrieve)
                     return {"type": "PROJECT", "table": result["table"], "condition": result["condition"], "columns": result["columns"], "rows": rows}
                 else:
-                    # isi rows
-                    # print(result["rows"])
-
-                    # potong column pada rows
                     return {"type": "PROJECT", "table": result["table"], "condition": result["condition"], "columns": result["columns"], "rows":  result["rows"]}
            
             elif node.type == "UPDATE":
-                # update plan
-                print("UPDATE")
-                result = self.read_tree2(node.childs[0])
+                result = self.read_tree(node.childs[0])
                 table_name = node.val
-                print(result)
 
                 datawrite = DataWrite(table_name, result['columns'], result['condition'], result['value'])
                 rows = storageManager.write_block(datawrite)
 
                 return {"type": "UPDATE", "table": table_name, "value": result["value"], "condition": result["condition"], "columns": result["columns"], "rows": rows}
+            
             elif node.type == "SET":
-                print("SET")
-                result = self.read_tree2(node.childs[0])
+                result = self.read_tree(node.childs[0])
                 column, value = map(str.strip, node.val.split("=", 1))
                 return {"table": result["table"], "value": value, "condition": result["condition"], "columns": column, "rows": None}
             elif node.type == "LIMIT":
@@ -150,7 +163,7 @@ class QueryProcessor:
             if parsedQuery is None:
                 return ExecutionResult(transaction_id, None, "Invalid query", None, query)
             queryPlan = queryOptimizer.optimize_query(parsedQuery)
-            res = self.read_tree2(queryPlan.query_tree)
+            res = self.read_tree(queryPlan.query_tree)
             if res == False:
                 concurencyManager.end_transaction(transaction_id)
             else:
@@ -165,14 +178,14 @@ class QueryProcessor:
 
             print('----------------')
 
-            res = self.read_tree2(storageManager, parsedQuery.query_tree)
+            res = self.read_tree(storageManager, parsedQuery.query_tree)
             transaction_id = concurencyManager.begin_transaction()
             if parsedQuery is None:
                 return ExecutionResult(transaction_id, None, "Invalid query", None, query)
             # queryPlan = queryOptimizer.optimize_query(parsedQuery)
-            # res = self.read_tree2(queryPlan.query_tree)
+            # res = self.read_tree(queryPlan.query_tree)
 
-            # res = self.read_tree2(parsedQuery) // CHANGED
+            # res = self.read_tree(parsedQuery) // CHANGED
             if res == False:
                 concurencyManager.end_transaction(transaction_id)
                 self.execute_query(query, queryOptimizer, concurencyManager)

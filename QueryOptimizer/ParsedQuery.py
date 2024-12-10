@@ -1,5 +1,5 @@
 from typing import List, Optional
-from QueryTree import QueryTree
+from .QueryTree import QueryTree
 
 class ParsedQuery:
     def __init__(self, query: str, query_tree: QueryTree):
