@@ -132,6 +132,7 @@ class QueryProcessor:
             
             elif node.type == "TABLE":
                 print("TABLE")
+                # result = 
                 return {"table": node.val, "condition": [], "columns": [], "rows": None}
             
             elif node.type == "SELECT":
@@ -149,31 +150,22 @@ class QueryProcessor:
             
             elif node.type == "PROJECT":
                 result = self.read_tree(storageManager, node.childs[0]) 
+                
                 result["columns"].extend(node.val.split(', '))
                 
                 if result["rows"] == None:
                     data_retrieve = DataRetrieval([result["table"]], result["columns"], result["condition"])
-                    rows = storageManager.read_block(data_retrieve)
-                    cols = [col.split(".")[1] for col in result['columns']]
-                    for column in cols:
-                        res = [{column: row.data[column]} for row in rows]
-                    
-                    return {"rows": res}
-                else:
-                    cols = [col.split(".")[1] for col in result['columns']]
-                    for column in cols:
-                        res = [{column: row.data[column]} for row in result["rows"]]
-                    # for row in result["rows"]:
-                    #     res = [row.data["fullname"] for row in result["rows"] if "fullname" in row.data]
-                    # print(2)
-                    # print(result["rows"])
-                    # print(result["rows"][0].data)
-                    # # print(result["columns"])
-                    # print(cutRows)
-                    return {"rows":  res}
+                    result["rows"] = storageManager.read_block(data_retrieve)
+                    print(result["rows"])
+                
+                cols = [col.split(".")[1] for col in result['columns']]
+                for column in cols:
+                    res = [{column: row.data[column]} for row in result["rows"]]
+                
+                return {"rows": res}
            
             elif node.type == "UPDATE":
-                result = self.read_tree(node.childs[0])
+                result = self.read_tree(storageManager, node.childs[0])
                 table_name = node.val
 
                 datawrite = DataWrite(table_name, result['columns'], result['condition'], result['value'])
@@ -182,15 +174,15 @@ class QueryProcessor:
                 return {"type": "UPDATE", "table": table_name, "value": result["value"], "condition": result["condition"], "columns": result["columns"], "rows": rows}
             
             elif node.type == "SET":
-                result = self.read_tree(node.childs[0])
+                result = self.read_tree(storageManager, node.childs[0])
                 column, value = map(str.strip, node.val.split("=", 1))
                 return {"table": result["table"], "value": value, "condition": result["condition"], "columns": column, "rows": None}
+            
             elif node.type == "LIMIT":
                 print("LIMIT")
-                result = self.read_tree2(node.childs[0])
+                result = self.read_tree(storageManager, node.childs[0])
                 result = result["rows"][:int(node.val)]
-                return {"table": result["table"], "value": value, "condition": result["condition"], "columns": column, "rows": result}
-
+                return {"rows": result}
             
     def execute_query(self, query: str, queryOptimizer: OptimizationEngine, concurencyManager: ConcurrencyControlManager, storageManager: StorageEngine):
         isBegin = query.startswith("BEGIN TRANSACTION")
