@@ -85,20 +85,24 @@ class ParseEngine:
         self.expect("UPDATE")
         table_name = self.tokens[self.pos]
         self.pos += 1
-        self.expect("SET")
-        set_nodes = self.parse_set_clause()
-        update_node = QueryTree(NodeType.UPDATE.value, table_name, [], None)
         
-        for set_node in set_nodes:
-            update_node.add_child(set_node)
+        self.expect("SET")
+        set_node = self.parse_set_clause()
+        update_node = QueryTree(NodeType.UPDATE.value, table_name, [], None)
+        update_node.add_child(set_node)
+        
+        table_node = QueryTree(NodeType.TABLE.value, table_name, [], None)
         
         if self.peek() == "WHERE":
             condition_tree = self.parse_where_clause()
             select_node = QueryTree(NodeType.SELECT.value, condition_tree, [], None)
-            select_node.add_child(update_node)
-            return select_node
+            select_node.add_child(table_node)
+            set_node.add_child(select_node)
+        else:
+            set_node.add_child(table_node)
+        
         return update_node
-
+    
     def parse_select_statement(self) -> QueryTree:
         self.expect("SELECT")
         project_node = self.parse_projection()
@@ -124,17 +128,15 @@ class ParseEngine:
         return return_node
 
 
-    def parse_set_clause(self) -> List[QueryTree]:
+    def parse_set_clause(self) -> QueryTree:
         assignments = []
         current_assignment = []
-        set_nodes = []
         
         while self.pos < len(self.tokens) and self.tokens[self.pos] != "WHERE":
             token = self.tokens[self.pos]
             if token == ",":
                 if current_assignment:
                     assignments.append(" ".join(current_assignment))
-                    set_nodes.append(QueryTree(NodeType.SET.value, " ".join(current_assignment), [], None))
                     current_assignment = []
             else:
                 current_assignment.append(token)
@@ -142,9 +144,9 @@ class ParseEngine:
         
         if current_assignment:
             assignments.append(" ".join(current_assignment))
-            set_nodes.append(QueryTree(NodeType.SET.value, " ".join(current_assignment), [], None))
-        
-        return set_nodes
+
+        set_node = QueryTree(NodeType.SET.value, ", ".join(assignments), [], None)
+        return set_node
 
     def parse_projection(self) -> QueryTree:
         columns = []
