@@ -10,7 +10,9 @@ class Rows:
     def __init__(self, data, rows_count):
         self.data = data
         self.rows_count = rows_count
-
+class Row:
+    def __init__(self, data):
+        self.data = data
 @dataclass
 class ExecutionResult:
     def __init__(self, transaction_id, timestamp, message, data, query):
@@ -44,43 +46,45 @@ class QueryProcessor:
                     })
         return result
     
-    def nested_loop_join(rowsLeft, rowsRight, onLeft, onRight):
+    def nested_loop_join(self, rowsLeft, rowsRight, onLeft, onRight):
         result = []
-
+        onLeft = onLeft.split(".")[1]
+        onRight = onRight.split(".")[1]
         for left in rowsLeft:
             for right in rowsRight:
-                if rowsLeft[onLeft] == rowsRight[onRight]:
-                    joined = {**left, **right}
-                    result.append(joined)
+                if left.data[onLeft] == right.data[onRight]:
+                    joined = {**left.data, **right.data}
+                    result.append(Row(joined))
 
-        return result
+        return (result)
     
-    def hash_join(rowsLeft, rowsRight, attLeft, attRight):
+    def hash_join(self, rowsLeft, rowsRight, attLeft, attRight):
         result = []
         hashTable = {}
+        attLeft = attLeft.split(".")[1]
+        attRight = attRight.split(".")[1]
         for left in rowsLeft:
-            key = left[attLeft]
+            key = left.data[attLeft]
             if key not in hashTable:
                 hashTable[key] = []
-            hashTable[key].append(left)
-        
-        # Probe hash table with rowsRight
+            hashTable[key].append(left.data)
+
         for right in rowsRight:
-            key = right[attRight]
+            key = right.data[attRight]
             if key in hashTable:
-                for left in hashTable[key]:
-                    joined = left | right
-                    result.append(joined)
+                for hashleft in hashTable[key]:
+                    joined = hashleft | right.data
+                    result.append(Row(joined))
     
         return result
 
-    def cartesian(rowsLeft, rowsRight):
+    def cartesian(self, rowsLeft, rowsRight):
         result = []
 
         for left in rowsLeft:
             for right in rowsRight:
-                joined = {**left, **right}
-                result.append(joined)
+                joined = {**left.data, **right.data}
+                result.append(Row(joined))
 
         return result
     
@@ -100,13 +104,14 @@ class QueryProcessor:
                 right = self.read_tree(storageManager, node.childs[1])
 
                 if left["rows"] == None:
-                    dataRetrivalleft = DataRetrieval(list(left['table']), list(left['columns']), list())
+                    print(left['table'])
+                    dataRetrivalleft = DataRetrieval([left['table']], left['columns'], list())
                     rowsleft = storageManager.read_block(dataRetrivalleft)
                 else:
                     rowsleft = left["rows"]
 
                 if right["rows"] == None:
-                    dataRetrivalright = DataRetrieval(list(right['table']), list(right['columns']), list())
+                    dataRetrivalright = DataRetrieval([right['table']], right['columns'], list())
                     rowsright = storageManager.read_block(dataRetrivalright)
                 else:
                     rowsright = right["rows"]
@@ -131,20 +136,14 @@ class QueryProcessor:
                 return result
             
             elif node.type == "TABLE":
-                print("TABLE")
-                # result = 
                 return {"table": node.val, "condition": [], "columns": [], "rows": None}
             
             elif node.type == "SELECT":
                 result = self.read_tree(storageManager, node.childs[0])
                 parsed_condition = self.parseCondition(node.val)
-                # result["condition"] = Condition(parsed_condition[0]["operand"], parsed_condition[0]["operator"], parsed_condition[0]["value"]) # fix ini nanti
-                # result["condition"] = Condition("gpa", parsed_condition[0]["operator"], 2) # begini bisa
-                print("SELECT")
                 conditions = [(Condition(parsed_condition[i]["operand"].split('.')[1], parsed_condition[i]["operator"], self.convert_value(parsed_condition[i]["value"]))) for i in range(len(parsed_condition))]
                 
-                    
-                data_retrieve = DataRetrieval([result["table"]], result["columns"], conditions)
+                data_retrieve = DataRetrieval([result["table"]], list(), conditions)
                 rows = storageManager.read_block(data_retrieve)
                 return {"table": result["table"], "condition": result["condition"], "columns": result["columns"], "rows": rows}
             
@@ -152,17 +151,13 @@ class QueryProcessor:
                 result = self.read_tree(storageManager, node.childs[0]) 
                 
                 result["columns"].extend(node.val.split(', '))
-                
-                if result["rows"] == None:
-                    data_retrieve = DataRetrieval([result["table"]], result["columns"], result["condition"])
-                    result["rows"] = storageManager.read_block(data_retrieve)
-                    print(result["rows"])
-                
                 cols = [col.split(".")[1] for col in result['columns']]
-                for column in cols:
-                    res = [{column: row.data[column]} for row in result["rows"]]
-                
-                return {"rows": res}
+                if result["rows"] == None:
+                    data_retrieve = DataRetrieval([result["table"]], cols, list())
+                    result["rows"] = storageManager.read_block(data_retrieve)
+
+                res = [{column: row.data[column] for column in cols} for row in result["rows"]]
+                return {"rows": Rows(res, len(res))}
            
             elif node.type == "UPDATE":
                 result = self.read_tree(storageManager, node.childs[0])
@@ -171,7 +166,7 @@ class QueryProcessor:
                 datawrite = DataWrite(table_name, result['columns'], result['condition'], result['value'])
                 rows = storageManager.write_block(datawrite)
 
-                return {"type": "UPDATE", "table": table_name, "value": result["value"], "condition": result["condition"], "columns": result["columns"], "rows": rows}
+                return {"rows": Rows(rows, len(rows))}
             
             elif node.type == "SET":
                 result = self.read_tree(storageManager, node.childs[0])

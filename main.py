@@ -17,5 +17,5 @@ class SQLabot:
 if __name__ == "__main__":
     sqlabot = SQLabot()
     result = sqlabot.run()
-    for data in result.data:
+    for data in result.data.data:
         print(data)
