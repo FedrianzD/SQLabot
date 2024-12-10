@@ -1,32 +1,28 @@
-from typing import List, Optional
+import os
+import sys
+from typing import List
 
-class QueryTree:
-    def __init__(self, type: str, val: str, childs: List['QueryTree'], parent: Optional['QueryTree']):
-        self.type = type
-        self.val = val
-        self.childs = childs
-        self.parent = parent
+from .QueryTree import QueryTree
+from .ParsedQuery import ParsedQuery
+from enum import Enum
 
-    def add_child(self, child: 'QueryTree'):
-        child.parent = self
-        self.childs.append(child)
-        
+
+class NodeType(Enum):
+    PROJECT = "PROJECT"
+    SELECT = "SELECT" 
+    TABLE = "TABLE"
+    NESTED_LOOP_JOIN = "NESTED-LOOP-JOIN"
+    UPDATE = "UPDATE"
+    SET = "SET"
+    ORDER_BY = "ORDER-BY"
+    LIMIT = "LIMIT"
+    
     def __str__(self):
-        return f"{self.type}: {self.val}"
+        return self.value
 
-class ParsedQuery:
-    def __init__(self, query: str, query_tree: QueryTree):
-        self.query_tree = query_tree
-        self.query = query
-        
-    def print_tree(self, node: Optional[QueryTree] = None, level: int = 0):
-        if node is None:
-            node = self.query_tree
-        print("  " * level + str(node))
-        for child in node.childs:
-            self.print_tree(child, level + 1)
+
 class OptimizationEngine:
-    def tokenize(self, query: str) -> List[str]:
+    def __tokenize(self, query: str) -> List[str]:
         two_char_ops = ["<=", ">=", "<>"]
         special_chars = ["=", "<", ">", ",", "(", ")", "*"]
         tokens = []
@@ -35,8 +31,6 @@ class OptimizationEngine:
         i = 0
         while i < len(query):
             char = query[i]
-            
-            # check for two-character operators
             if i < len(query) - 1:
                 two_chars = char + query[i + 1]
                 if two_chars in two_char_ops:
@@ -47,8 +41,6 @@ class OptimizationEngine:
                     i += 2
                     continue
 
-
-            # word between ' as one token
             if char == "'":
                 if current_token:
                     tokens.append(current_token)
@@ -63,7 +55,6 @@ class OptimizationEngine:
                 i += 1
                 continue
             
-            # whitespace to reset buffer
             if char.isspace():
                 if current_token:
                     tokens.append(current_token)
@@ -71,7 +62,6 @@ class OptimizationEngine:
                 i += 1
                 continue
                 
-            # special symbols
             if char in special_chars:
                 if current_token:
                     tokens.append(current_token)
@@ -86,30 +76,28 @@ class OptimizationEngine:
         if current_token:
             tokens.append(current_token)
         
-        # return non whitespace token
         return [token.strip() for token in tokens if token.strip()]
 
     def parse_query(self, query: str) -> ParsedQuery:
-        ops = ['SELECT', 'FROM', 'WHERE', 'JOIN', 'NATURAL', 'ON', 'AND', 'UPDATE', 'SET']
-        raw_tokens = self.tokenize(query)
+        ops = ['SELECT', 'FROM', 'WHERE', 'JOIN', 'NATURAL', 'ON', 'AND', 'UPDATE', 'SET', 'ORDER', 'BY', 'LIMIT', 'DESC', 'ASC'] 
+        raw_tokens = self.__tokenize(query)
         tokens = [token.upper() if token.upper() in ops else token for token in raw_tokens]
         
-        # Determine query type
         if tokens[0] == "UPDATE":
             return self.parse_update_query(tokens,query)
         else:
             return self.parse_select_query(tokens, query)
 
-    def parse_select_query(self, tokens: List[str], query : str) -> ParsedQuery:
+    def parse_select_query(self, tokens: List[str], query: str) -> ParsedQuery:
         i = 0
         root = None
         current_node = None
-        alias_map = {}  # Store table aliases without modifying QueryTree
+        alias_map = {} 
         
         def create_select_node(conditions, table_node):
             if conditions:
                 condition_str = " AND ".join([" ".join(cond) for cond in conditions])
-                select_node = QueryTree("SELECT", condition_str, [], None)
+                select_node = QueryTree(NodeType.SELECT.value, condition_str, [], None)
                 select_node.add_child(table_node)
                 return select_node
             return table_node
@@ -139,7 +127,7 @@ class OptimizationEngine:
                             columns.append(tokens[i])
                     i += 1
                     
-                project_node = QueryTree("PROJECT", ", ".join(columns), [], None)
+                project_node = QueryTree(NodeType.PROJECT.value, ", ".join(columns), [], None)
                 root = project_node
                 current_node = project_node
                 
@@ -147,7 +135,7 @@ class OptimizationEngine:
                 i += 1
                 current_tree = None
                 
-                while i < len(tokens) and tokens[i] not in ["WHERE", "JOIN", "NATURAL"]:
+                while i < len(tokens) and tokens[i] not in ["WHERE", "JOIN", "NATURAL", "ORDER", "LIMIT"]:
                     if tokens[i] == ",":
                         i += 1
                         continue
@@ -155,24 +143,21 @@ class OptimizationEngine:
                     table_name = tokens[i]
                     i += 1
                     
-                    # Check for AS keyword
                     if i < len(tokens) and tokens[i] == "AS":
                         alias = tokens[i + 1]
                         alias_map[alias] = table_name
                         i += 2
                     
-                    table_node = QueryTree("TABLE", table_name, [], None)
+                    table_node = QueryTree(NodeType.TABLE.value, table_name, [], None)
                     
                     if current_tree is None:
                         current_tree = table_node
                     else:
-                        # Create cartesian product for multiple tables
-                        join_node = QueryTree("NESTED-LOOP-JOIN", "cartesian", [], None)
+                        join_node = QueryTree(NodeType.NESTED_LOOP_JOIN.value, "cartesian", [], None)
                         join_node.add_child(current_tree)
                         join_node.add_child(table_node)
                         current_tree = join_node
                 
-                # Process all joins and where conditions
                 while i < len(tokens):
                     if tokens[i] == "NATURAL":
                         i += 1  # Skip NATURAL
@@ -181,14 +166,13 @@ class OptimizationEngine:
                             table_name = tokens[i]
                             i += 1
                             
-                            # Check for AS after JOIN
                             if i < len(tokens) and tokens[i] == "AS":
                                 alias = tokens[i + 1]
                                 alias_map[alias] = table_name
                                 i += 2
                             
-                            right_table = QueryTree("TABLE", table_name, [], None)
-                            join_node = QueryTree("NESTED-LOOP-JOIN", "natural", [], None)
+                            right_table = QueryTree(NodeType.TABLE.value, table_name, [], None)
+                            join_node = QueryTree(NodeType.NESTED_LOOP_JOIN.value, "natural", [], None)
                             join_node.add_child(current_tree)
                             join_node.add_child(right_table)
                             current_tree = join_node
@@ -198,19 +182,17 @@ class OptimizationEngine:
                         table_name = tokens[i]
                         i += 1
                         
-                        # Check for AS after JOIN
                         if i < len(tokens) and tokens[i] == "AS":
                             alias = tokens[i + 1]
                             alias_map[alias] = table_name
                             i += 2
                         
-                        right_table = QueryTree("TABLE", table_name, [], None)
+                        right_table = QueryTree(NodeType.TABLE.value, table_name, [], None)
                         
                         if i < len(tokens) and tokens[i] == "ON":
                             i += 1
                             join_conditions = []
-                            while i < len(tokens) and tokens[i] not in ["JOIN", "WHERE", "NATURAL"]:
-                                # Replace aliases in join conditions
+                            while i < len(tokens) and tokens[i] not in ["JOIN", "WHERE", "NATURAL", "ORDER", "LIMIT"]:
                                 if '.' in tokens[i]:
                                     parts = tokens[i].split('.')
                                     if parts[0] in alias_map:
@@ -221,7 +203,7 @@ class OptimizationEngine:
                                     join_conditions.append(tokens[i])
                                 i += 1
                             
-                            join_node = QueryTree("NESTED-LOOP-JOIN", " ".join(join_conditions), [], None)
+                            join_node = QueryTree(NodeType.NESTED_LOOP_JOIN.value, " ".join(join_conditions), [], None)
                             join_node.add_child(current_tree)
                             join_node.add_child(right_table)
                             current_tree = join_node
@@ -231,12 +213,11 @@ class OptimizationEngine:
                         where_conditions = []
                         current_condition = []
                         
-                        while i < len(tokens):
+                        while i < len(tokens) and tokens[i] not in ["ORDER", "LIMIT"]:
                             if tokens[i] == "AND":
                                 where_conditions.append(current_condition)
                                 current_condition = []
                             else:
-                                # Replace aliases in where conditions
                                 if '.' in tokens[i]:
                                     parts = tokens[i].split('.')
                                     if parts[0] in alias_map:
@@ -250,11 +231,10 @@ class OptimizationEngine:
                         if current_condition:
                             where_conditions.append(current_condition)
                         
-                        # Distribute WHERE conditions to its tables
                         tables_conditions = {}
                         
                         def collect_tables(node, tables_dict):
-                            if node.type == "TABLE":
+                            if node.type == NodeType.TABLE.value:
                                 tables_dict[node.val] = node
                             for child in node.childs:
                                 collect_tables(child, tables_dict)
@@ -270,7 +250,7 @@ class OptimizationEngine:
                                 tables_conditions[table_name].append(condition)
                         
                         def apply_conditions(node):
-                            if node.type == "TABLE" and node.val in tables_conditions:
+                            if node.type == NodeType.TABLE.value and node.val in tables_conditions:
                                 return create_select_node(tables_conditions[node.val], node)
                             
                             new_node = QueryTree(node.type, node.val, [], node.parent)
@@ -279,35 +259,67 @@ class OptimizationEngine:
                             return new_node
                         
                         current_tree = apply_conditions(current_tree)
+                        
+                    elif tokens[i] == "ORDER":
+                        if i + 1 < len(tokens) and tokens[i + 1] == "BY":
+                            i += 2  # Skip "ORDER BY"
+                            order_columns = []
+                            
+                            while i < len(tokens) and tokens[i] != "LIMIT":
+                                if tokens[i] != ",":
+                                    column = tokens[i]
+                                    i += 1
+                                    # Handle optional ASC/DESC
+                                    if i < len(tokens) and tokens[i] in ["ASC", "DESC"]:
+                                        column += f" {tokens[i]}"
+                                        i += 1
+                                    order_columns.append(column)
+                                else:
+                                    i += 1
+                            
+                            current_node.add_child(current_tree)
+                            order_node = QueryTree(NodeType.ORDER_BY.value, ", ".join(order_columns), [], None)
+                            order_node.add_child(root)
+                            root = order_node
+                            
+                    elif tokens[i] == "LIMIT":
                         i += 1
+                        if i < len(tokens):
+                            if current_tree is not None and current_node.childs == []:
+                                current_node.add_child(current_tree)
+                            limit_value = tokens[i]
+                            limit_node = QueryTree(NodeType.LIMIT.value, limit_value, [], None)
+                            limit_node.add_child(root)
+                            root = limit_node
+                            i += 1
+                    
                     else:
                         i += 1
                 
-                current_node.add_child(current_tree)
+                if current_tree is not None and current_node.childs == [] and root.type != NodeType.LIMIT.value and root.type != NodeType.ORDER_BY.value:
+                    current_node.add_child(current_tree)
+                    
             else:
                 i += 1
-                
-        return ParsedQuery(query, root)
-    def parse_update_query(self, tokens: List[str], query : str) -> ParsedQuery:
-        i = 0
-      
         
+        return ParsedQuery(query, root)
+
+    def parse_update_query(self, tokens: List[str], query: str) -> ParsedQuery:
+        i = 0
         i += 1
-     
+        
         table_name = tokens[i]
         i += 1
         
-        root = QueryTree("UPDATE", table_name, [], None)
+        root = QueryTree(NodeType.UPDATE.value, table_name, [], None)
         
-     
         i += 1
         
-  
         set_expr = []
         while i < len(tokens) and tokens[i] != "WHERE":
             set_expr.append(tokens[i])
             i += 1
-        set_node = QueryTree("SET", " ".join(set_expr), [], None)
+        set_node = QueryTree(NodeType.SET.value, " ".join(set_expr), [], None)
         
         if i < len(tokens) and tokens[i] == "WHERE":
             i += 1
@@ -316,53 +328,14 @@ class OptimizationEngine:
                 where_condition.append(tokens[i])
                 i += 1
             
-            
-            table_node = QueryTree("TABLE", table_name, [], None)
-            
-           
-            select_node = QueryTree("SELECT", " ".join(where_condition), [], None)
+            table_node = QueryTree(NodeType.TABLE.value, table_name, [], None)
+            select_node = QueryTree(NodeType.SELECT.value, " ".join(where_condition), [], None)
             select_node.add_child(table_node)
-            
-            
             set_node.add_child(select_node)
         else:
-            
-            table_node = QueryTree("TABLE", table_name, [], None)
+            table_node = QueryTree(NodeType.TABLE.value, table_name, [], None)
             set_node.add_child(table_node)
         
-      
         root.add_child(set_node)
         
         return ParsedQuery(query, root)
-
-    def optimize_query(self, parsed_query: ParsedQuery) -> ParsedQuery:
-        pass
-
-    def get_cost(self, parsed_query: ParsedQuery) -> int:
-        pass
-    def example_query(self):
-        queries = [
-            "SELECT id, name FROM employee WHERE employee.salary > 50000 AND employee.name = 'SUGENG'",
-            "SELECT * FROM employee JOIN department ON employee.dept_id = department.id JOIN courses ON courses.id = employee.id WHERE employee.salary >= 60000",
-            "SELECT id FROM employee WHERE employee.name <> 'Sugeng'",
-            "SELECT id FROM employee NATURAL JOIN department WHERE employee.salary >= 60000",
-            "SELECT id FROM employee JOIN department ON employee.id = department.id WHERE department.salary >= 60000",
-            "SELECT id FROM employee NATURAL JOIN department where employee.salary >= 60000 AND department.name = 'HR'",
-            "SELECT id FROM employee, department WHERE employee.salary >= 60000 AND department.name = 'HR'",
-            "UPDATE employee SET salary = 1.05*salary WHERE salary > 1000",
-            "UPDATE department SET name = 'IT' WHERE id = 100",
-            "UPDATE employee SET role = 'MANAGER'"
-            "SELECT s.id, l.name FROM student AS s, lecturer AS l WHERE s.lecturer_id = l.id",
-            "SELECT e.name, d.dept_name FROM employee AS e JOIN department AS d ON e.dept_id = d.id WHERE e.salary > 50000",
-            "SELECT s.name, c.title FROM student AS s NATURAL JOIN enrollment AS e JOIN course AS c ON e.course_id = c.id"
-        ]
-        
-        for query in queries:
-            print(f"Query: {query}\n")
-            parsed_query = self.parse_query(query)
-            print("Query Tree:\n")
-            parsed_query.print_tree()
-            print("\n")
-if __name__ == "__main__":
-    engine = OptimizationEngine()
-    engine.example_query()
