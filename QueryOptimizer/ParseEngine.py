@@ -7,7 +7,6 @@ from ParsedQuery import ParsedQuery
 from enum import Enum
 
 
-
 class NodeType(Enum):
     PROJECT = "PROJECT"
     SELECT = "SELECT" 
@@ -23,9 +22,7 @@ class NodeType(Enum):
 
 
 class OptimizationEngine:
-    
-
-    def tokenize(self, query: str) -> List[str]:
+    def __tokenize(self, query: str) -> List[str]:
         two_char_ops = ["<=", ">=", "<>"]
         special_chars = ["=", "<", ">", ",", "(", ")", "*"]
         tokens = []
@@ -83,14 +80,13 @@ class OptimizationEngine:
 
     def parse_query(self, query: str) -> ParsedQuery:
         ops = ['SELECT', 'FROM', 'WHERE', 'JOIN', 'NATURAL', 'ON', 'AND', 'UPDATE', 'SET', 'ORDER', 'BY', 'LIMIT', 'DESC', 'ASC'] 
-        raw_tokens = self.tokenize(query)
+        raw_tokens = self.__tokenize(query)
         tokens = [token.upper() if token.upper() in ops else token for token in raw_tokens]
         
         if tokens[0] == "UPDATE":
             return self.parse_update_query(tokens,query)
         else:
             return self.parse_select_query(tokens, query)
-
 
     def parse_select_query(self, tokens: List[str], query: str) -> ParsedQuery:
         i = 0
@@ -343,47 +339,3 @@ class OptimizationEngine:
         root.add_child(set_node)
         
         return ParsedQuery(query, root)
-
-    def optimize_query(self, parsed_query: ParsedQuery) -> ParsedQuery:
-        pass
-
-    def get_cost(self, parsed_query: ParsedQuery) -> int:
-        pass
-        # for table in parsed_query.tables:
-        #     storageEngine = StorageEngine()
-            
-
-    def example_query(self):
-        queries = [
-            "SELECT id, name FROM employee WHERE employee.salary > 50000 AND employee.name = 'SUGENG'",
-            "SELECT * FROM employee JOIN department ON employee.dept_id = department.id JOIN courses ON courses.id = employee.id WHERE employee.salary >= 60000",
-            "SELECT id FROM employee WHERE employee.name <> 'Sugeng'",
-            "SELECT id FROM employee NATURAL JOIN department WHERE employee.salary >= 60000",
-            "SELECT id FROM employee JOIN department ON employee.id = department.id WHERE department.salary >= 60000",
-            "SELECT id FROM employee NATURAL JOIN department where employee.salary >= 60000 AND department.name = 'HR'",
-            "SELECT id FROM employee, department WHERE employee.salary >= 60000 AND department.name = 'HR'",
-            "UPDATE employee SET salary = 1.05*salary WHERE salary > 1000",
-            "UPDATE department SET name = 'IT' WHERE id = 100",
-            "UPDATE employee SET role = 'MANAGER'",
-            "SELECT s.id, l.name FROM student AS s, lecturer AS l WHERE s.lecturer_id = l.id",
-            "SELECT e.name, d.dept_name FROM employee AS e JOIN department AS d ON e.dept_id = d.id WHERE e.salary > 50000",
-            "SELECT s.name, c.title FROM student AS s NATURAL JOIN enrollment AS e JOIN course AS c ON e.course_id = c.id",
-            "SELECT * FROM employee ORDER BY salary DESC LIMIT 5",
-            "SELECT * FROM employee ORDER BY name ASC",
-            "SELECT * FROM employee WHERE employee.id = 1 AND employee.name = 'Sugeng'",
-            "SELECT * FROM employee WHERE employee.id = 1 AND employee.name = 'Sugeng' AND employee.salary = 50000",
-            "SELECT * FROM employee, department WHERE employee.id = departmend.id"
-
-        ]
-        
-        for query in queries:
-            print(f"Query: {query}\n")
-            parsed_query = self.parse_query(query)
-            print("Query Tree:\n")
-            parsed_query.print_tree()
-            print(f"Tables: {parsed_query.tables}")
-            print("\n")
-
-if __name__ == "__main__":
-    engine = OptimizationEngine()
-    engine.example_query()
