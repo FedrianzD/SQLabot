@@ -167,7 +167,7 @@ class ParseEngine:
     def parse_from_clause(self) -> QueryTree:
         tables = []
     
-    # Handle first table
+        # Handle first table
         if self.peek() == '(':
             self.consume('(')
             first_node = self.parse_from_clause()
@@ -177,7 +177,16 @@ class ParseEngine:
             first_node = self.parse_table_factor()
             tables.append(first_node)
 
-        # Process remaining joins
+
+        # handle cartesian product
+        while self.peek() == ',':
+            self.consume(',')
+            next_node = self.parse_table_factor()
+            cartesian_node = QueryTree(NodeType.CARTESIAN_PRODUCT.value, "", [], None)
+            cartesian_node.add_child(tables.pop())
+            cartesian_node.add_child(next_node)
+            tables.append(cartesian_node)
+
         while self.peek() in ("JOIN", "NATURAL"):
             if self.peek() == "NATURAL":
                 self.consume("NATURAL")
@@ -339,31 +348,50 @@ class ParseEngine:
     
     def example_query(self):
         queries = [
-            # "SELECT id, name FROM employee WHERE employee.salary > 50000 AND employee.name = 'SUGENG'",
-            # "SELECT * FROM employee JOIN department ON employee.dept_id = department.id JOIN courses ON courses.id = employee.id WHERE employee.salary >= 60000",
-            # "SELECT id FROM employee WHERE employee.name <> 'Sugeng'",
-            # "SELECT id FROM employee NATURAL JOIN department WHERE employee.salary >= 60000",
-            # "SELECT id FROM employee JOIN department ON employee.id = department.id WHERE department.salary >= 60000",
-            # "SELECT id FROM employee NATURAL JOIN department where employee.salary >= 60000 AND department.name = 'HR'",
-            # "SELECT id FROM employee, department WHERE employee.salary >= 60000 AND department.name = 'HR'",
-            # # "UPDATE employee SET salary = 1.05*salary WHERE salary > 1000",
-            # # "UPDATE department SET name = 'IT' WHERE id = 100",
-            # # "UPDATE employee SET role = 'MANAGER'",
-            # "SELECT s.id, l.name FROM student AS s, lecturer AS l WHERE s.lecturer_id = l.id",
-            # "SELECT e.name, d.dept_name FROM employee AS e JOIN department AS d ON e.dept_id = d.id WHERE e.salary > 50000",
-            # "SELECT s.name, c.title FROM student AS s NATURAL JOIN enrollment AS e JOIN course AS c ON e.course_id = c.id",
-            # "SELECT * FROM employee ORDER BY salary DESC LIMIT 5",
-            # "SELECT * FROM employee ORDER BY name ASC",
-            # "SELECT * FROM employee WHERE employee.id = 1 AND employee.name = 'Sugeng'",
-            # "SELECT * FROM employee WHERE employee.id = 1 AND employee.name = 'Sugeng' AND employee.salary = 50000",
-            # "SELECT * FROM employee, department WHERE employee.id = departmend.id",
-            # "SELECT * FROM employee, department, student WHERE employee.id = department.id",
-            # "SELECT * FROM a JOIN b ON a.id = b.id AND a.name = 'tes' WHERE b.name = 'test' AND (a.id = b.id AND a.value > 10)",
-            #  "SELECT * FROM a JOIN b ON a.id = b.id AND a.name = 'tes' WHERE b.name = 'test' OR (a.id = b.id AND a.value > 10)",
-            # "SELECT * FROM employee NATURAL JOIN department NATURAL JOIN student WHERE employee.id = 1",
-            # "SELECT * FROM employee JOIN department ON employee.id = department.id JOIN student ON student.id = department.id WHERE employee.id = 1",
-            # "SELECT * FROM employee AS e NATURAL JOIN (department AS d NATURAL JOIN student AS s) WHERE e.id = 1 ORDER BY employee DESC LIMIT 5",
-            "UPDATE employee SET salary = 1.05*salary, id = 3 WHERE salary > 1000",
+            # BASIC SELECT FROM
+            "SELECT * FROM employee",
+
+            # SELECT FROM WHERE
+            "SELECT * FROM employee WHERE salary > 1000",
+
+            # CARTESIAN PRODUCT
+
+            "SELECT * FROM employee, department, location WHERE employee.dept_id = department.id",
+
+            # AS STATEMENT
+            "SELECT * FROM employee AS e, department AS d, location AS l WHERE e.dept_id = d.id",
+
+            # JOIN ON 
+            "SELECT * FROM employee JOIN department ON employee.dept_id = department.id JOIN location ON department.name = location.name WHERE employee.salary > 1000",
+
+            # NATURAL JOIN
+
+            "SELECT * FROM employee NATURAL JOIN department NATURAL JOIN location WHERE employee.salary > 1000",
+
+            # JOIN ON AND NATURAL JOIN
+
+            "SELECT * FROM employee JOIN department ON employee.dept_id = department.id NATURAL JOIN location WHERE employee.salary > 1000",
+
+            # WHERE
+            "SELECT * FROM employee NATURAL JOIN department NATURAL JOIN location WHERE employee.id = 1 AND employee.name <> 'John' AND employee.salary > 1000 AND employee.salary < 2000 AND employee.salary >= 1500 AND employee.salary <= 2500",
+
+            # ORDER BY
+            "SELECT * FROM employee ORDER BY salary DESC",
+
+            # LIMIT
+            "SELECT * FROM employee LIMIT 10",
+            
+            # ORDER BY AND LIMIT 
+            "SELECT * FROM employee ORDER BY salary DESC LIMIT 10",
+
+            # UPDATE 
+            "UPDATE employee SET salary = 2000 WHERE id = 1",
+
+            # COMBINE OR AND AND WITH COMPLEX JOIN CONDITIONS
+            "SELECT * FROM employee JOIN department ON employee.dept_id = department.id JOIN location ON department.name = location.name WHERE employee.salary > 1000 AND employee.salary < 2000 OR employee.salary > 3000 AND employee.salary < 4000",
+
+            # BRACKET CONDITIONS
+            "SELECT * FROM employee JOIN department ON employee.dept_id = department.id JOIN location ON department.name = location.name WHERE employee.salary > 1000 AND (employee.salary < 2000 OR (employee.salary > 3000 AND employee.salary < 4000))"
         ]
         
         for query in queries:
