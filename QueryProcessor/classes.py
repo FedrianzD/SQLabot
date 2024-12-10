@@ -55,6 +55,25 @@ class QueryProcessor:
 
         return result
     
+    def hash_join(rowsLeft, rowsRight, attLeft, attRight):
+        result = []
+        hashTable = {}
+        for left in rowsLeft:
+            key = left[attLeft]
+            if key not in hashTable:
+                hashTable[key] = []
+            hashTable[key].append(left)
+        
+        # Probe hash table with rowsRight
+        for right in rowsRight:
+            key = right[attRight]
+            if key in hashTable:
+                for left in hashTable[key]:
+                    joined = left | right
+                    result.append(joined)
+    
+        return result
+
     def cartesian(rowsLeft, rowsRight):
         result = []
 
@@ -67,7 +86,7 @@ class QueryProcessor:
     
     def convert_value(self, value):
         try:
-            return float(value);
+            return float(value)
         except ValueError:
             return value
     
@@ -99,9 +118,15 @@ class QueryProcessor:
                         leftAtr = match.group(1)
                         rightAtr = match.group(2)
                         res = self.nested_loop_join(rowsleft, rowsright, leftAtr, rightAtr)
-                elif node.type == "CARTESIAN-PRODUCT":
-                    res = self.cartesian(rowsleft, rowsright)                            
+                    else:
+                        res = self.cartesian(rowsleft, rowsright)      
 
+                elif node.type == "HASH-JOIN":
+                    pattern = r"(\w+\.\w+)\s*=\s*(\w+\.\w+)"
+                    match = re.match(pattern, node.val)
+                    leftAtr = match.group(1)
+                    rightAtr = match.group(2)
+                    res = self.hash_join(rowsleft, rowsright, leftAtr, rightAtr)
                 result = {"table": "", "condition": [], "columns": [], "rows": res}
                 return result
             
@@ -127,11 +152,25 @@ class QueryProcessor:
                 result["columns"].extend(node.val.split(', '))
                 
                 if result["rows"] == None:
-                    data_retrieve = DataRetrieval([result["table"]], result["columns"])
+                    data_retrieve = DataRetrieval([result["table"]], result["columns"], result["condition"])
                     rows = storageManager.read_block(data_retrieve)
-                    return {"type": "PROJECT", "table": result["table"], "condition": result["condition"], "columns": result["columns"], "rows": rows}
+                    cols = [col.split(".")[1] for col in result['columns']]
+                    for column in cols:
+                        res = [{column: row.data[column]} for row in rows]
+                    
+                    return {"rows": res}
                 else:
-                    return {"type": "PROJECT", "table": result["table"], "condition": result["condition"], "columns": result["columns"], "rows":  result["rows"]}
+                    cols = [col.split(".")[1] for col in result['columns']]
+                    for column in cols:
+                        res = [{column: row.data[column]} for row in result["rows"]]
+                    # for row in result["rows"]:
+                    #     res = [row.data["fullname"] for row in result["rows"] if "fullname" in row.data]
+                    # print(2)
+                    # print(result["rows"])
+                    # print(result["rows"][0].data)
+                    # # print(result["columns"])
+                    # print(cutRows)
+                    return {"rows":  res}
            
             elif node.type == "UPDATE":
                 result = self.read_tree(node.childs[0])
