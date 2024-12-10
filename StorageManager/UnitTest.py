@@ -9,8 +9,10 @@ def main():
     # SE.write_block(dw)
 
     # read
-    dv = DataRetrieval(['course'], [],[])
-    db = SE.read_block(dv)
+    # dv = DataRetrieval(['course'], [],[])
+    # db = SE.read_block(dv)
+
+    db = SE.set_index("test", "gim", "hash")
     for el in db:
         json_output = json.dumps(el.data, indent=4)
         print(json_output)

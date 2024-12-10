@@ -5,6 +5,9 @@ from typing import List, Dict, Union, TypeVar, Generic
 
 T = TypeVar('T')
 
+BLOCK_SIZE = 4096 
+ALLOCATION_TABLE_SIZE = 1024
+
 # Masih akan banyak revisi, nanti akan perblock dan di-handle oleh storage manager
 
 class Condition:
@@ -206,7 +209,14 @@ class StorageEngine:
                 pass
 
         self._save_database(db)
-        return affected_rows    
+        return affected_rows
+
+    def set_index(self, table: str, column: str, index_type: str):
+        metadata = self._read_block(0)
+
+        print(pickle.loads(metadata))
+        return pickle.loads(metadata)
+
     def get_stats(self, table: str):
         # untuk sekarang, block hanya 1 dan file hanya 1
         db = self._read_database()
@@ -250,3 +260,59 @@ class StorageEngine:
         V_a_r = {column: len(values) for column, values in column_distinct_vals.items()}
 
         return Statistic(n_r, b_r, l_r, f_r, V_a_r)
+
+    def _read_block(self, block_number):
+        """
+        Membaca file database di data.dat secara per block. Block 0 itu buat metadata jadi gaperlu dibaca kalo mau cari data doang
+        """
+        with open("data.dat", "rb") as file:
+            file.seek(block_number*BLOCK_SIZE)
+            data = file.read(BLOCK_SIZE)
+            return data
+        
+    def _write_block(self, block_number, data):
+        """
+        Menulis satu block ke file database di data.dat. Datanya gaperlu sepanjang satu block soalnya bakal dicek disini
+        """
+        with open("data.dat", "r+b") as file:
+            current_size = file.seek(0,2)
+            write_start_point = block_number * BLOCK_SIZE
+            if (current_size < write_start_point):
+                padding = b'\x00' * (write_start_point - current_size)
+                file.write(padding)
+            file.seek(block_number*BLOCK_SIZE)
+            if (len(data) > BLOCK_SIZE): # kalo kelebihan dipotong...?
+                data[:BLOCK_SIZE]
+            elif len(data) < BLOCK_SIZE: # kalo kurang di-pad
+                data = data.ljust(BLOCK_SIZE, b'\x00') 
+            data = file.write(data)
+            return data
+
+    def _get_free_block(self):
+        """ Finds the first free block in the FAT table (block 0). """
+        fat_block = self._read_block(0)
+
+        # block 1 and 1 is reserved. Skipped.
+        for i in range(2, BLOCK_SIZE // 4):
+            if fat_block[i * 4:i * 4 + 4] == b'\x00\x00\x00\x00':
+                return i
+        return None
+
+    def _allocate_block(self, prev_block=None):
+        """ Allocates a free block and returns its block number.
+            If prev_block is provided, updates its entry in the FAT table. """
+        
+        free_block = self._get_free_block()
+        if free_block is None:
+            raise Exception("No free blocks available.")
+        
+        fat_block = self._read_block(0)
+        fat_block = fat_block[:free_block * 4] + b'\xFF\xFF\xFF\xFF' + fat_block[(free_block + 1) * 4:]
+
+        if prev_block is not None:
+            # Update the previous block to point to this new block
+            fat_block = fat_block[:prev_block * 4] + (free_block).to_bytes(4, 'little') + fat_block[(prev_block + 1) * 4:]
+        
+        self._write_block(0, fat_block)
+        
+        return free_block
