@@ -5,6 +5,7 @@ from ..StorageManager.classes import StorageEngine, DataWrite, Condition
 import os
 import pickle
 from typing import List, Dict, Union, TypeVar, Generic, Optional
+from datetime import datetime
 
 
 class ActionEnum(Enum):
@@ -13,6 +14,22 @@ class ActionEnum(Enum):
     ABORT = "ABORT"
     UPDATE = "UPDATE"
 
+class RecoverCriteria:
+    def __init__(self, datetime=None, transaction_id=None):
+        self.timestamp = datetime
+        self.transaction_id = transaction_id
+
+@dataclass
+class LogEntry:
+    transaction_id: int
+    action: ActionEnum
+    table: str
+    primary_key: any
+    field: str
+    old_value: any
+    new_value: any
+    chekcpoint: bool = False
+    timestamp: datetime
 
 class FailureRecovery:
     def __init__(self):
@@ -43,23 +60,55 @@ class FailureRecovery:
             self.__saveBuffer()
         self.__logBuffer.append(log)
 
-    def recover(self):
-        undone_transactions = []
-        ignored_transactions = []
-        for i in range(len(self.__logBuffer)):
-            entry = self.__logBuffer.pop()
+    def recover(self, storageManager: StorageEngine, criteria: RecoverCriteria):
+        def process_log_entry(log_entry):
+            # perlu dicek lagi
+            storageManager.write_block(DataWrite(log_entry.table, log_entry.field, log_entry.primary_key, log_entry.old_value))
+            self.write_log(None, log_entry.table, log_entry.primary_key, log_entry.field, False)
 
-            if entry.transaction_id in ignored_transactions:
-                continue
+        def process_log_buffer(log_buffer, condition):
+            idx = len(log_buffer) - 1
+            while idx >= 0:
+                log_entry = log_buffer[idx]
+                if condition(log_entry):
+                    process_log_entry(log_entry)
+                idx -= 1
+            return idx >= 0 and log_buffer[idx].action == ActionEnum.START
 
-            if entry.action == ActionEnum.COMMIT:
-                ignored_transactions.append(entry.transaction_id)
-                continue
+        def load_logs_from_file():
+            try:
+                with open("log.dat", "rb") as f:
+                    return pickle.load(f)
+            except (IOError, EOFError):
+                print("No log file found")
+                return []
 
-            if entry.transaction_id not in undone_transactions:
-                undone_transactions.append(entry.transaction_id)
+        isStartFound = False
 
-            
+        if criteria.transaction_id:
+            if not criteria.timestamp:
+                isStartFound = process_log_buffer(self.__logBuffer, lambda log_entry: log_entry.transaction_id == criteria.transaction_id and log_entry.action != ActionEnum.START)
+                if not isStartFound:
+                    logs = load_logs_from_file()
+                    isStartFound = process_log_buffer(logs, lambda log_entry: log_entry.transaction_id == criteria.transaction_id and log_entry.action != ActionEnum.START)
+            else:
+                isStartFound = process_log_buffer(self.__logBuffer, lambda log_entry: log_entry.transaction_id == criteria.transaction_id and log_entry.timestamp > criteria.timestamp)
+                if not isStartFound:
+                    logs = load_logs_from_file()
+                    isStartFound = process_log_buffer(logs, lambda log_entry: log_entry.transaction_id == criteria.transaction_id and log_entry.timestamp > criteria.timestamp)
+        elif criteria.timestamp:
+            isStartFound = process_log_buffer(self.__logBuffer, lambda log_entry: log_entry.timestamp > criteria.timestamp)
+            if not isStartFound:
+                logs = load_logs_from_file()
+                isStartFound = process_log_buffer(logs, lambda log_entry: log_entry.timestamp > criteria.timestamp)
+        else:
+            print("No recovery criteria found")
+            return
+
+        if isStartFound:
+            print("Recovery has been done")
+        else:
+            print("No start found")
 
     def __save_checkpoint(self, storageManager: StorageEngine):
         self.__saveBuffer()
@@ -89,20 +138,3 @@ class FailureRecovery:
             self.__save_checkpoint(storageManager)
         return self.buffer
 
-
-class RecoverCriteria:
-    def __init__(self, datetime=None, transaction_id=None):
-        self.timestamp = datetime
-        self.transaction_id = transaction_id
-
-
-@dataclass
-class LogEntry:
-    transaction_id: int
-    action: ActionEnum
-    table: str
-    primary_key: any
-    field: str
-    old_value: any
-    new_value: any
-    chekcpoint: bool = False
