@@ -46,18 +46,15 @@ class FailureRecovery:
     def recover():
         pass
 
-    def __save_checkpoint(self):
-        for i in range(len(self.buffer)):
-            condition = Condition(self.buffer[i].column, "=", self.buffer[i].table['rows'][i])
-            StorageEngine.write_block(DataWrite(self.buffer[i].table, self.buffer[i].column, condition, self.buffer[i].table['rows'][i]))
+    def __save_checkpoint(self, storageManager: StorageEngine):
+        self.__saveBuffer()
+        storageManager.write_checkpoint(self.buffer)
+        self.__save_log_buffer()
 
-        self.write_log(checkpoint=True)
-        self.buffer = []
-
-        print("Checkpoint saved")
+        print("Checkpoint has been saved")
         return
 
-    def __saveBuffer(self):
+    def __save_log_buffer(self):
         try:
             f = open("log.dat", "rb")
         except IOError:
@@ -70,6 +67,11 @@ class FailureRecovery:
         os.fsync(f.fileno())
         f.close()
         print("Log Written to disk")
+    
+    def get_buffer(self, storageManager: StorageEngine):
+        if len(self.buffer) == self.__maxBufferSize:
+            self.__save_checkpoint(storageManager)
+        return self.buffer
 
 
 class RecoverCriteria:
