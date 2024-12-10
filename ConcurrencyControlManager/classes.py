@@ -76,7 +76,7 @@ class ConcurrencyControlManager:
         )  # Store per key-value timestamps
         self.timestamp_counter = 0  # timestamp
         self.transaction_counter = 0  # transaction counter
-        self.concurrency_control = "lock-based"  # mechanism yang dipilih (bonus)
+        self.concurrency_control = "multiversion-timestamp"  # mechanism yang dipilih (bonus)
         self.versions: List[Version] = (
             []
         )  # List of versions for multi-version timestamp ordering
@@ -86,7 +86,7 @@ class ConcurrencyControlManager:
 
     # Buat bonus kalau mau bikin
     def set_concurrency_control(self, mechanism: str):
-        if mechanism not in ["lock-based", "timestamp-based", "multi-version"]:
+        if mechanism not in ["lock-based", "timestamp-based", "multiversion-timestamp"]:
             raise ValueError("Invalid concurrency control mechanism")
         self.concurrency_control = mechanism
 
@@ -243,13 +243,19 @@ class ConcurrencyControlManager:
                     timestamp_entry.write_timestamp = transaction.timestamp
                     return Response(allowed=True, transaction_id=transaction_id)
         elif self.concurrency_control == "multiversion-timestamp":  # NOT TESTED YET
+            if transaction_id not in self.transactions:
+                return Response(allowed=False, transaction_id=transaction_id)
+
+            current_transaction = self.transactions[transaction_id]
+            
             # Attribute self.versions used for version tracking
             # Ensure self.versions is empty before starting (is this mandatory?)
             if not self.versions:
                 self.versions = []
 
             # Sort versions by write timestamp (ascending order)
-            sorted_versions = sorted(self.versions, key=lambda v: v.write_ts)
+            # Use a copy of versions to prevent concurrent modification issues
+            sorted_versions = sorted(self.versions.copy(), key=lambda v: v.write_ts)
 
             # Map the action to the transaction ID
             self.mapping_action_by_transaction_id[transaction_id] = action
