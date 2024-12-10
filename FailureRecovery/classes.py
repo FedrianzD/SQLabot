@@ -43,13 +43,29 @@ class FailureRecovery:
             self.__saveBuffer()
         self.__logBuffer.append(log)
 
-    def recover():
-        pass
+    def recover(self):
+        undone_transactions = []
+        ignored_transactions = []
+        for i in range(len(self.__logBuffer)):
+            entry = self.__logBuffer.pop()
+
+            if entry.transaction_id in ignored_transactions:
+                continue
+
+            if entry.action == ActionEnum.COMMIT:
+                ignored_transactions.append(entry.transaction_id)
+                continue
+
+            if entry.transaction_id not in undone_transactions:
+                undone_transactions.append(entry.transaction_id)
+
+            
 
     def __save_checkpoint(self, storageManager: StorageEngine):
         self.__saveBuffer()
         storageManager.write_checkpoint(self.buffer)
         self.__save_log_buffer()
+        self.buffer = []
 
         print("Checkpoint has been saved")
         return
