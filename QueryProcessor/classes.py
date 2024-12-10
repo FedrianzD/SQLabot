@@ -184,6 +184,25 @@ class QueryProcessor:
                 result = result["rows"][:int(node.val)]
                 return {"rows": result}
             
+            elif node.type == "ORDER BY":
+                print("ORDER BY")
+                result = self.read_tree(storageManager, node.childs[0])
+                splitted = node.val.split(' ')
+                mode = splitted[0].upper()
+                columns = splitted[1]
+
+                if result["rows"] is not None:
+                    column_index = result["columns"].index(columns)
+                    
+                    sorted_rows = sorted(
+                        result["rows"], 
+                        key=lambda row: row[column_index], 
+                        reverse=(mode == "DESC")
+                    )
+                    result["rows"] = sorted_rows
+                
+                return {"rows": result["rows"]}
+            
     def execute_query(self, query: str, queryOptimizer: OptimizationEngine, concurencyManager: ConcurrencyControlManager, storageManager: StorageEngine):
         isBegin = query.startswith("BEGIN TRANSACTION")
         if isBegin:
