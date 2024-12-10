@@ -1,5 +1,5 @@
 from typing import Optional, Dict, List, Tuple
-from QueryValidator import QueryValidator, QueryType  
+from QueryValidator import QueryValidator
 from ParseEngine import OptimizationEngine
 from CostEngine import CostEngine
 from RuleEngine import RuleEngine

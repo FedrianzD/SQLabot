@@ -1,4 +1,4 @@
-from QueryOptimizer.classes import *
+from QueryOptimizer.main import *
 from StorageManager.classes import *
 from ConcurrencyControlManager.classes import *
 from dataclasses import dataclass
@@ -133,6 +133,11 @@ class QueryProcessor:
                 result = self.read_tree2(node.childs[0])
                 column, value = map(str.strip, node.val.split("=", 1))
                 return {"table": result["table"], "value": value, "condition": result["condition"], "columns": column, "rows": None}
+            elif node.type == "LIMIT":
+                print("LIMIT")
+                result = self.read_tree2(node.childs[0])
+                result = result["rows"][:int(node.val)]
+                return {"table": result["table"], "value": value, "condition": result["condition"], "columns": column, "rows": result}
 
             
     def execute_query(self, query: str, queryOptimizer: OptimizationEngine, concurencyManager: ConcurrencyControlManager, storageManager: StorageEngine):
