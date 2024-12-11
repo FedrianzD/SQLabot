@@ -261,7 +261,7 @@ class StorageEngine:
 
         return Statistic(n_r, b_r, l_r, f_r, V_a_r)
 
-    def _read_block(self, file_name: str, block_number: int):
+    def _read_block(self, block_number):
         """
         Membaca file database di data.dat secara per block. Block 0 itu buat metadata jadi gaperlu dibaca kalo mau cari data doang
         """
