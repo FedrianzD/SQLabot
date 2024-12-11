@@ -2,7 +2,7 @@ import json
 from classes import StorageEngine, DataRetrieval, DataWrite, Condition, DataDeletion
 
 def main():
-    SE = StorageEngine()
+    SE = StorageEngine("StorageManager/data.dat")
 
     # insert
     # dw = DataWrite('course', ['course_id', 'year', 'coursename', 'description'], None, [16, 2024, 'Test4', 'loremipsumdolotsitamer'])
