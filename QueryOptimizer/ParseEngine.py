@@ -5,9 +5,11 @@ from QueryTree import QueryTree
 from ParsedQuery import ParsedQuery
 from enum import Enum
 from Nodes import NodeType, ConditionNode, ConditionLeaf, ConditionOperator
+from QueryValidator import *
 
 class ParseEngine:
     def __init__(self):
+        self.query_validator = QueryValidator()
         self.tokens = []
         self.pos = 0
         self.alias_map = {}
@@ -68,12 +70,36 @@ class ParseEngine:
         return [token.strip() for token in tokens if token.strip()]
 
     def parse_query(self, query: str) -> ParsedQuery:
+        is_valid, error = self.query_validator.validate_query(query)
+        if not error and is_valid:
+            query = query.strip()
+            if query.endswith(';'):
+                query = query[:-1]
+            
+            tokens = query.split()
+            if not tokens:
+                return "Empty query"
+                
+            query_type = self.query_validator._identify_query_type(tokens[0])
+
+
+            if query_type in [QueryType.SELECT, QueryType.UPDATE]:
+                parsed_query = self.process_parse_query(query)
+                return parsed_query
+            else :
+                raise ValueError("Invalid query type")
+        else:
+            raise ValueError(error)
+
+
+    def process_parse_query(self, query: str) -> ParsedQuery:
+
+        
             ops = ['SELECT', 'FROM', 'WHERE', 'JOIN', 'NATURAL', 'ON', 'AND', 'OR', 'UPDATE', 'SET', 'ORDER', 'BY', 'LIMIT', 'DESC', 'ASC', 'AS']
             raw_tokens = self.tokenize(query)
             self.tokens = [token.upper() if token.upper() in ops else token for token in raw_tokens]
             self.pos = 0
             self.alias_map = {}
-            print(self.tokens)
             if self.tokens[0] == "UPDATE":
                 tree = self.parse_update_statement()
                 return ParsedQuery(query, tree)
@@ -493,65 +519,20 @@ class ParseEngine:
 
     def example_query(self):
         queries = [
-            # BASIC SELECT FROM
-            # "SELECT * FROM employee",
+            "SELECT * FROM employee AS e NATURAL JOIN department WHERE e.salary > 50000 AND department.budget < 50000 OR e.age < 30;",
+            "SELECT * FROM employee JOIN department ON employee.dept_id = department.id WHERE employee.salary > 50000 AND department.budget < 50000 OR employee.age < 30;",
 
-            # SELECT FROM WHERE
-            # "SELECT * FROM employee WHERE salary > 1000",
-
-            # CARTESIAN PRODUCT
-
-            # "SELECT * FROM employee, department, location WHERE employee.dept_id = department.id",
-
-            # AS STATEMENT
-            "SELECT * FROM employee AS e, department AS d, location AS l WHERE budget = salary",
-
-            # NATURAL JOIN
-
-            "SELECT * FROM employee NATURAL JOIN department NATURAL JOIN location",
-                        "SELECT * FROM employee NATURAL JOIN department NATURAL JOIN location WHERE employee.salary > 1000",
-
-            # JOIN ON AND NATURAL JOIN
-
-            "SELECT * FROM employee JOIN department ON employee.dept_id = department.id NATURAL JOIN location WHERE employee.salary > 1000",
-
-            # WHERE
-            "SELECT * FROM employee NATURAL JOIN department NATURAL JOIN location WHERE employee.id = 1 AND employee.name <> 'John' AND employee.salary > 1000 AND employee.salary < 2000 AND employee.salary >= 1500 AND employee.salary <= 2500",
-
-            # ORDER BY
-            "SELECT * FROM employee ORDER BY salary DESC",
-
-            # LIMIT
-            "SELECT * FROM employee LIMIT 10",
-            
-            # ORDER BY AND LIMIT 
-            "SELECT * FROM employee ORDER BY salary DESC LIMIT 10",
-
-            # UPDATE 
-            "UPDATE employee SET salary = 2000 WHERE id = 1",
-
-            # COMBINE OR AND AND WITH COMPLEX JOIN CONDITIONS
-            "SELECT * FROM employee JOIN department ON employee.dept_id = department.id JOIN location ON department.name = location.name WHERE employee.salary > 1000 AND employee.salary < 2000 OR employee.salary > 3000 AND employee.salary < 4000",
-
-            # BRACKET CONDITIONS
-            "SELECT * FROM employee JOIN department ON employee.dept_id = department.id JOIN location ON department.name = location.name WHERE employee.salary > 1000 AND (employee.salary < 2000 OR (employee.salary > 3000 AND employee.salary < 4000))"
-
-       
         ]
         
         for query in queries:
             print(f"Query: {query}\n")
             parsed_query = engine.parse_query(query)
             tables = engine.get_table_schemas()
-            
-            print("Original Query Tree:\n")
-            parsed_query.print_tree()
             print("\nResolved Query Tree:\n")
             engine.resolve_bare_attributes(parsed_query.query_tree, tables)
             engine.expand_star(parsed_query, tables)
             parsed_query.print_tree()
-            print(f"\nTables: {parsed_query.tables}")
-            print(f"Available Schemas: {tables}\n")
+
 if __name__ == "__main__":
     engine = ParseEngine()
     engine.example_query()

@@ -110,30 +110,26 @@ class QueryValidator:
         """Validates JOIN clause and returns new position after JOIN"""
         current_pos = start_pos
 
-        join_type = tokens[current_pos-1].upper()
-        if join_type in {'LEFT', 'RIGHT', 'INNER', 'OUTER', 'FULL', 'CROSS'}:
-            raise Exception(f"{join_type} JOIN is not allowed. Only JOIN and NATURAL JOIN are permitted.")
-        
+        # Handle NATURAL JOIN
         if tokens[current_pos].upper() == 'NATURAL':
             if current_pos + 2 >= len(tokens):
                 raise Exception("Incomplete NATURAL JOIN")
             if tokens[current_pos + 1].upper() != 'JOIN':
                 raise Exception("NATURAL must be followed by JOIN")
-            
+            current_pos += 2  # Skip both NATURAL and JOIN
+
+            # Validate table name after NATURAL JOIN
             if not self._validate_identifier(tokens[current_pos]):
                 raise Exception(f"Invalid table name after NATURAL JOIN: {tokens[current_pos]}")
             current_pos += 1
-            
-            if current_pos < len(tokens):
-                next_token = tokens[current_pos].upper()
-                if next_token == 'AS':
-                    if current_pos + 1 >= len(tokens) or not self._validate_identifier(tokens[current_pos + 1]):
-                        raise Exception("Invalid alias after AS")
-                    current_pos += 2
-                elif (next_token not in self.clause_keywords and 
-                      next_token not in {'ON', 'JOIN', 'NATURAL'} and 
-                      self._validate_identifier(tokens[current_pos])):
-                    current_pos += 1
+
+            # Handle optional alias
+            if current_pos < len(tokens) and tokens[current_pos].upper() == 'AS':
+                if current_pos + 1 >= len(tokens):
+                    raise Exception("Missing alias after AS")
+                if not self._validate_identifier(tokens[current_pos + 1]):
+                    raise Exception("Invalid alias after AS")
+                current_pos += 2
 
             return current_pos
             
