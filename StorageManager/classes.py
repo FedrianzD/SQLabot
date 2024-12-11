@@ -261,20 +261,20 @@ class StorageEngine:
 
         return Statistic(n_r, b_r, l_r, f_r, V_a_r)
 
-    def _read_block(self, block_number):
+    def _read_block(self, file_name: str, block_number: int):
         """
         Membaca file database di data.dat secara per block. Block 0 itu buat metadata jadi gaperlu dibaca kalo mau cari data doang
         """
-        with open("data.dat", "rb") as file:
+        with open(file_name, "rb") as file:
             file.seek(block_number*BLOCK_SIZE)
             data = file.read(BLOCK_SIZE)
             return data
         
-    def _write_block(self, block_number, data):
+    def _write_block(self, file_name: str, block_number, data):
         """
         Menulis satu block ke file database di data.dat. Datanya gaperlu sepanjang satu block soalnya bakal dicek disini
         """
-        with open("data.dat", "r+b") as file:
+        with open(file_name, "r+b") as file:
             current_size = file.seek(0,2)
             write_start_point = block_number * BLOCK_SIZE
             if (current_size < write_start_point):
@@ -288,9 +288,9 @@ class StorageEngine:
             data = file.write(data)
             return data
 
-    def _get_free_block(self):
+    def _get_free_block(self, file_name: str):
         """ Finds the first free block in the FAT table (block 0). """
-        fat_block = self._read_block(0)
+        fat_block = self._read_block(file_name, 0)
 
         # block 1 and 1 is reserved. Skipped.
         for i in range(2, BLOCK_SIZE // 4):
@@ -298,21 +298,21 @@ class StorageEngine:
                 return i
         return None
 
-    def _allocate_block(self, prev_block=None):
+    def _allocate_block(self, file_name: str, prev_block=None):
         """ Allocates a free block and returns its block number.
             If prev_block is provided, updates its entry in the FAT table. """
         
-        free_block = self._get_free_block()
+        free_block = self._get_free_block(file_name)
         if free_block is None:
             raise Exception("No free blocks available.")
         
-        fat_block = self._read_block(0)
-        fat_block = fat_block[:free_block * 4] + b'\xFF\xFF\xFF\xFF' + fat_block[(free_block + 1) * 4:]
+        allocation_block = self._read_block(file_name, 0)
+        allocation_block = allocation_block[:free_block * 4] + b'\xFF\xFF\xFF\xFF' + allocation_block[(free_block + 1) * 4:]
 
         if prev_block is not None:
             # Update the previous block to point to this new block
-            fat_block = fat_block[:prev_block * 4] + (free_block).to_bytes(4, 'little') + fat_block[(prev_block + 1) * 4:]
+            allocation_block = allocation_block[:prev_block * 4] + (free_block).to_bytes(4, 'little') + allocation_block[(prev_block + 1) * 4:]
         
-        self._write_block(0, fat_block)
+        self._write_block(file_name, 0, allocation_block)
         
         return free_block

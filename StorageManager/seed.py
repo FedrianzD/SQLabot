@@ -66,26 +66,26 @@ def main():
     SE = StorageEngine()
 
     # write fat
-    SE._write_block(0, b'\x00\x00\x00\x00' * ALLOCATION_TABLE_SIZE)
+    SE._write_block(FILE_PATH, 0, b'\x00\x00\x00\x00' * ALLOCATION_TABLE_SIZE)
     
     # Allocate and write data for each table
     for table_name, rows in data.items():
         serialized_table = pickle.dumps(rows)
-        start_block = SE._allocate_block()
-        SE._write_block(start_block, serialized_table)
+        start_block = SE._allocate_block(FILE_PATH)
+        SE._write_block(FILE_PATH, start_block, serialized_table)
         
         metadata[table_name]['start_block'] = start_block
         print(f"Table '{table_name}' written to block {start_block}.")
 
     # Write updated metadata to block 1
     serialized_metadata = pickle.dumps(metadata)
-    SE._write_block(1, serialized_metadata)
+    SE._write_block(FILE_PATH, 1, serialized_metadata)
 
     print("\nReading and printing data from blocks:")
     for table_name, table_metadata in metadata.items():
         start_block = table_metadata.get('start_block')
         if start_block is not None:
-            serialized_data = SE._read_block(start_block)
+            serialized_data = SE._read_block(FILE_PATH, start_block)
             deserialized_data = pickle.loads(serialized_data)
             json_output = json.dumps(deserialized_data, indent=4)
 
