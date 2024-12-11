@@ -63,7 +63,7 @@ def main():
     with open(FILE_PATH, 'wb') as file:
         file.truncate(0)
 
-    SE = StorageEngine()
+    SE = StorageEngine(FILE_PATH)
 
     # write fat
     SE._initialize_file(FILE_PATH)

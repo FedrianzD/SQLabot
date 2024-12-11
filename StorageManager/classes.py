@@ -1,18 +1,12 @@
 from typing import List, Optional
 import os
 import pickle
-import json
 import hashlib
 from typing import List, Dict, Union, TypeVar, Generic
 # import FailureRecovery
 import json
 
 T = TypeVar('T')
-
-BLOCK_SIZE = 4096 
-ALLOCATION_TABLE_SIZE = 1024
-NUM_BUCKETS = 8
-FILE_PATH = "data.dat"
 
 # Masih akan banyak revisi, nanti akan perblock dan di-handle oleh storage manager
 
@@ -72,18 +66,32 @@ class Statistic:
         self.V_a_r = V_a_r
 
 class StorageEngine:
+    # Static variable
     type_emptyval = {
         'int': int(),
         'float': float(),
         'char': str(),
         'varchar': str()
     }
+    BLOCK_SIZE = 4096 
+    ALLOCATION_TABLE_SIZE = 1024
+    NUM_BUCKETS = 8
+    
+    def __init__(self, path_data):
+        self.path_data = path_data
+        self.metadata = self._get_block(self.path_data, 1)
+
+    def get_metadata(self):
+        return self.metadata
+    
+    def get_path_data(self):
+        return self.path_data
 
     def _read_database(self):
         try:
-            f = open(FILE_PATH, 'rb')
+            f = open(self.path_data, 'rb')
         except IOError:
-            fd = os.open(FILE_PATH, os.O_RDWR | os.O_CREAT)
+            fd = os.open(self.path_data, os.O_RDWR | os.O_CREAT)
             f = os.fdopen(fd, 'rb') 
         db = pickle.load(f)
         f.close()
@@ -92,7 +100,7 @@ class StorageEngine:
     def read_block(self, data_retrieval: DataRetrieval) -> List[Row]:
         # rows = [db[table]['rows'] for table in data_retrieval.table][0]
         # rows = self._load_table(data_retrieval.table[0])
-        rows = self._get_all_table_rows(file_name, data_retrieval.table)
+        rows = self._get_all_table_rows(self.path_data, data_retrieval.table[0])
         res = []
 
         for row in rows:
@@ -220,13 +228,10 @@ class StorageEngine:
         return affected_rows
 
     def set_index(self, table: str, column_name: str, index_type: str = "hash"):
-        # Load metadata
-        metadata = self._get_block(FILE_PATH, 1)
-        
-        if table not in metadata:
+        if table not in self.metadata:
             raise ValueError(f"Table '{table}' does not exist in metadata.")
 
-        table_metadata = metadata[table]
+        table_metadata = self.metadata[table]
         column_idx = next((i for i, col in enumerate(table_metadata['columns']) if col[0] == column_name), None)
 
         if column_idx is None:
@@ -242,7 +247,8 @@ class StorageEngine:
             table_metadata['column_index'] = {}
         table_metadata['column_index'][column_name] = index_type
 
-        self._set_block(FILE_PATH, 1, metadata)
+        self._set_block(self.path_data, 1, table_metadata)
+        self.metadata[table] = table_metadata
 
         # Create the index
         index_filename = self.__get_index_file_name(table, column_name)
@@ -253,10 +259,10 @@ class StorageEngine:
         column_data = []
 
         while current_block != -1:
-            block_data = self._get_block(FILE_PATH, current_block)
+            block_data = self._get_block(self.path_data, current_block)
             for row_index, row in enumerate(block_data):
                 column_data.append((current_block, row_index, row[column_idx]))
-            current_block = self._get_next_block(FILE_PATH, current_block)
+            current_block = self._get_next_block(self.path_data, current_block)
         
         hash_bucket_blocks = self._create_index_buckets(column_data)
 
@@ -322,7 +328,7 @@ class StorageEngine:
         with open(file_name, 'wb') as file:
             file.truncate(0)
 
-        self._write_block(file_name, 0, b'\xFF\xFF\xFF\xFF'+ b'\x00\x00\x00\x00' * (ALLOCATION_TABLE_SIZE - 1))
+        self._write_block(file_name, 0, b'\xFF\xFF\xFF\xFF'+ b'\x00\x00\x00\x00' * (StorageEngine.ALLOCATION_TABLE_SIZE - 1))
 
     def _get_block(self, file_name:str, block_number):
         """
@@ -330,6 +336,9 @@ class StorageEngine:
         """
         # mekanisme read block dari file
         serialized_data = self._read_block(file_name, block_number)
+        if not serialized_data:
+            return []
+
         deserialized_data = pickle.loads(serialized_data)
         
         return deserialized_data
@@ -345,8 +354,8 @@ class StorageEngine:
         Membaca file database diFILE_PATHsecara per block. Block 0 itu buat metadata jadi gaperlu dibaca kalo mau cari data doang
         """
         with open(file_name, "rb") as file:
-            file.seek(block_number*BLOCK_SIZE)
-            data = file.read(BLOCK_SIZE)
+            file.seek(block_number*StorageEngine.BLOCK_SIZE)
+            data = file.read(StorageEngine.BLOCK_SIZE)
             return data
         
     def _write_block(self, file_name: str, block_number, data):
@@ -356,21 +365,21 @@ class StorageEngine:
         with open(file_name, "r+b") as file:
             overflow = False
             current_size = file.seek(0,2)
-            write_start_point = block_number * BLOCK_SIZE
+            write_start_point = block_number * StorageEngine.BLOCK_SIZE
             if (current_size < write_start_point):
                 padding = b'\x00' * (write_start_point - current_size)
                 file.write(padding)
-            file.seek(block_number*BLOCK_SIZE)
-            if (len(data) > BLOCK_SIZE): # kalo kelebihan dipotong...?
-                data = data[:BLOCK_SIZE]
+            file.seek(block_number*StorageEngine.BLOCK_SIZE)
+            if (len(data) > StorageEngine.BLOCK_SIZE): # kalo kelebihan dipotong...?
+                data = data[:StorageEngine.BLOCK_SIZE]
                 overflow = True
-            elif len(data) < BLOCK_SIZE: # kalo kurang di-pad
-                data = data.ljust(BLOCK_SIZE, b'\x00') 
+            elif len(data) < StorageEngine.BLOCK_SIZE: # kalo kurang di-pad
+                data = data.ljust(StorageEngine.BLOCK_SIZE, b'\x00') 
             data = file.write(data)
             if (overflow):
                 next_block = self._get_free_block(file_name)
                 self._allocate_block(file_name, next_block, block_number)
-                self._write_block(file_name, next_block, data[BLOCK_SIZE:])
+                self._write_block(file_name, next_block, data[StorageEngine.BLOCK_SIZE:])
             file.flush() 
             os.fsync(file.fileno()) # biar atomic(?)
             file.close()
@@ -381,7 +390,7 @@ class StorageEngine:
         fat_block = self._read_block(file_name, 0)
 
         # block 1 and 1 is reserved. Skipped.
-        for i in range(BLOCK_SIZE // 4):
+        for i in range(StorageEngine.BLOCK_SIZE // 4):
             if fat_block[i * 4:i * 4 + 4] == b'\x00\x00\x00\x00':
                 return i
         return None
@@ -411,10 +420,15 @@ class StorageEngine:
             return int.from_bytes(allocation_block[current_number_block:current_number_block+4], byteorder='little')
         return -1
 
+    def column_interpreter(self, table_name):
+        columns = {el[0]:index for el,index in self.metadata[table_name]["columns"]}
+        return columns
+
     def _get_all_table_rows(self, file_name: str, table_name: str):
-        metadata = self._get_block(file_name, 1)
-        print(metadata)
-        start_block = metadata[table_name[0]]["start_block"]
+        """
+        Mendapatkan seluruh row yang ada pada tabel
+        """
+        start_block = self.metadata[table_name]["start_block"]
         rows = self._get_block(file_name, start_block)
         next_block = self._get_next_block(file_name, start_block)
         while(next_block!=-1):
@@ -428,10 +442,10 @@ class StorageEngine:
         return f"{table_name}-index-{column_name}.dat"
 
     def _create_index_buckets(self, column_data):
-        hash_buckets = {i: [] for i in range(NUM_BUCKETS)}
+        hash_buckets = {i: [] for i in range(StorageEngine.NUM_BUCKETS)}
 
         for block, row_index, value in column_data:
-            hash_key = self._hash(value) % NUM_BUCKETS
+            hash_key = self._hash(value) % StorageEngine.NUM_BUCKETS
             hash_buckets[hash_key].append((value, block, row_index))
             
         blocks_dict = {}
@@ -445,7 +459,7 @@ class StorageEngine:
                 serialized_block = pickle.dumps(temp_block)
                 serialized_size = len(serialized_block)
 
-                if serialized_size <= BLOCK_SIZE:
+                if serialized_size <= StorageEngine.BLOCK_SIZE:
                     # Add the item to the current block
                     current_block.append(item)
                 else:
@@ -501,5 +515,5 @@ class StorageEngine:
         hash_value = int(hash_object.hexdigest(), 16)
 
         # Map the hash value to a bucket
-        bucket = hash_value % NUM_BUCKETS
+        bucket = hash_value % StorageEngine.NUM_BUCKETS
         return bucket
