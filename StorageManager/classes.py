@@ -1,6 +1,8 @@
 from typing import List, Optional
 import os
 import pickle
+import json
+import hashlib
 from typing import List, Dict, Union, TypeVar, Generic
 # import FailureRecovery
 import json
@@ -9,7 +11,8 @@ T = TypeVar('T')
 
 BLOCK_SIZE = 4096 
 ALLOCATION_TABLE_SIZE = 1024
-file_name = "StorageManager/data.dat"
+NUM_BUCKETS = 8
+FILE_PATH = "data.dat"
 
 # Masih akan banyak revisi, nanti akan perblock dan di-handle oleh storage manager
 
@@ -68,7 +71,6 @@ class Statistic:
         self.f_r = f_r
         self.V_a_r = V_a_r
 
-
 class StorageEngine:
     type_emptyval = {
         'int': int(),
@@ -79,9 +81,9 @@ class StorageEngine:
 
     def _read_database(self):
         try:
-            f = open('data.dat', 'rb')
+            f = open(FILE_PATH, 'rb')
         except IOError:
-            fd = os.open('data.dat', os.O_RDWR | os.O_CREAT)
+            fd = os.open(FILE_PATH, os.O_RDWR | os.O_CREAT)
             f = os.fdopen(fd, 'rb') 
         db = pickle.load(f)
         f.close()
@@ -218,7 +220,8 @@ class StorageEngine:
         return affected_rows
 
     def set_index(self, table: str, column: str, index_type: str = "hash"):
-        metadata = pickle.loads(self._read_block("data.dat", 1))
+        # Load metadata
+        metadata = self._get_block(FILE_PATH, 1)
         
         if table not in metadata:
             raise ValueError(f"Table '{table}' does not exist in metadata.")
@@ -233,20 +236,43 @@ class StorageEngine:
             print(f"Index already exists for column '{column}' in table '{table}'.")
             return
 
-        index_filename = f"{table}_index_{column}"
-        with open(index_filename, 'w') as f:
-            f.write(f"Index Type: {index_type}\n")
-            f.write(f"Table: {table}\n")
-            f.write(f"Column: {column}\n")
-
+        # Add index information to metadata
         if 'column_index' not in table_metadata:
             table_metadata['column_index'] = {}
         table_metadata['column_index'][column] = index_type
 
         serialized_metadata = pickle.dumps(metadata)
-        self._set_block("data.dat", 1, serialized_metadata)
+        self._set_block(FILE_PATH, 1, serialized_metadata)
 
-        print(metadata)
+        # Create the index
+        index_filename = f"{table}-index-{column}.dat"
+
+        self._initialize_file(index_filename)
+
+        current_block = table_metadata['start_block']
+        column_data = []
+
+        while current_block != -1:
+            block_data = self._get_block(FILE_PATH, current_block)
+            for row_index, row in enumerate(block_data):
+                if column in row:
+                    column_data.append((current_block, row_index, row[column]))
+            current_block = self._get_next_block(FILE_PATH, current_block)
+        
+        hash_bucket_blocks = self._create_index_buckets(column_data)
+
+        print(hash_bucket_blocks)
+        for key, bucket in hash_bucket_blocks.items():
+            previous_block = None
+        
+            if bucket:
+                for block in bucket:
+                    self._allocate_block(index_filename, key + 1, previous_block if previous_block else None)
+                    
+                    self._set_block(index_filename, key + 1, pickle.dumps(block))
+                    
+                    previous_block = key + 1
+
         return
         
     def get_stats(self, table: str):
@@ -293,26 +319,31 @@ class StorageEngine:
 
         return Statistic(n_r, b_r, l_r, f_r, V_a_r)
 
-    def _get_block(self, file_name: str, block_number, failure=None):
+    def _initialize_file(self, file_name):
+        with open(file_name, 'wb') as file:
+            file.truncate(0)
+
+        self._write_block(file_name, 0, b'\xFF\xFF\xFF\xFF'+ b'\x00\x00\x00\x00' * (ALLOCATION_TABLE_SIZE - 1))
+
+    def _get_block(self, file_name:str, block_number):
         """
         Membaca block dari buffer bila ada, jika tidak akan _read_block()
         """
-
         # mekanisme read block dari file
         serialized_data = self._read_block(file_name, block_number)
         deserialized_data = pickle.loads(serialized_data)
-        # json_output = json.dumps(deserialized_data, indent=4)
-        return (deserialized_data)
+        
+        return deserialized_data
 
     def _set_block(self, file_name: str, block_number, data):
         """
         Mengupdate nilai suatu block. Harus include logic interaksi ke buffer di dalam sini
         """
-        self._write_block(file_name, block_number, data)
+        return self._write_block(file_name, block_number, data)
 
     def _read_block(self, file_name: str, block_number):
         """
-        Membaca file database di data.dat secara per block. Block 0 itu buat metadata jadi gaperlu dibaca kalo mau cari data doang
+        Membaca file database diFILE_PATHsecara per block. Block 0 itu buat metadata jadi gaperlu dibaca kalo mau cari data doang
         """
         with open(file_name, "rb") as file:
             file.seek(block_number*BLOCK_SIZE)
@@ -321,7 +352,7 @@ class StorageEngine:
         
     def _write_block(self, file_name: str, block_number, data):
         """
-        Menulis satu block ke file database di data.dat. Datanya gaperlu sepanjang satu block soalnya bakal dicek disini
+        Menulis satu block ke file database diFILE_PATH Datanya gaperlu sepanjang satu block soalnya bakal dicek disini
         """
         with open(file_name, "r+b") as file:
             overflow = False
@@ -338,7 +369,8 @@ class StorageEngine:
                 data = data.ljust(BLOCK_SIZE, b'\x00') 
             data = file.write(data)
             if (overflow):
-                next_block = self._allocate_block(file_name, block_number)
+                next_block = self._get_free_block(file_name)
+                self._allocate_block(file_name, next_block, block_number)
                 self._write_block(file_name, next_block, data[BLOCK_SIZE:])
             file.flush() 
             os.fsync(file.fileno()) # biar atomic(?)
@@ -350,36 +382,33 @@ class StorageEngine:
         fat_block = self._read_block(file_name, 0)
 
         # block 1 and 1 is reserved. Skipped.
-        for i in range(2, BLOCK_SIZE // 4):
+        for i in range(BLOCK_SIZE // 4):
             if fat_block[i * 4:i * 4 + 4] == b'\x00\x00\x00\x00':
                 return i
         return None
 
-    def _allocate_block(self, file_name: str, prev_block=None):
+    def _allocate_block(self, file_name: str, current_block: int,  prev_block: int = None):
         """ Allocates a free block and returns its block number.
             If prev_block is provided, updates its entry in the FAT table. """
         
-        free_block = self._get_free_block(file_name)
-        if free_block is None:
-            raise Exception("No free blocks available.")
-        
         allocation_block = self._read_block(file_name, 0)
-        allocation_block = allocation_block[:free_block * 4] + b'\xFF\xFF\xFF\xFF' + allocation_block[(free_block + 1) * 4:]
+        allocation_block = allocation_block[:current_block * 4] + b'\xFF\xFF\xFF\xFF' + allocation_block[(current_block + 1) * 4:]
 
         if prev_block is not None:
             # Update the previous block to point to this new block
-            allocation_block = allocation_block[:prev_block * 4] + (free_block).to_bytes(4, 'little') + allocation_block[(prev_block + 1) * 4:]
+            allocation_block = allocation_block[:prev_block * 4] + (current_block).to_bytes(4, 'little') + allocation_block[(prev_block + 1) * 4:]
         
         self._write_block(file_name, 0, allocation_block)
         
-        return free_block
-    
+        return
+
     def _get_next_block(self, file_name:str, current_number_block: int):
         """
         Untuk mendapatkan number of next block, kalau tidak ada maka return -1
         """
         allocation_block = self._read_block(file_name,0)
-        if(allocation_block[current_number_block:current_number_block+4]!='\xFF\xFF\xFF\xFF'):
+        if (allocation_block[current_number_block:current_number_block+4] != b'\xff\xff\xff\xff'):
+            print(allocation_block[current_number_block:current_number_block+4])
             return int.from_bytes(allocation_block[current_number_block:current_number_block+4], byteorder='little')
         return -1
 
@@ -396,3 +425,59 @@ class StorageEngine:
         #looping buat cek masi ada block berikutnya ato ggak?
         return rows
         
+
+    def _create_index_buckets(self, column_data):
+        hash_buckets = {i: [] for i in range(NUM_BUCKETS)}
+
+        for block, row_index, value in column_data:
+            hash_key = self._hash(value) % NUM_BUCKETS
+            hash_buckets[hash_key].append((block, row_index))
+            
+        blocks_dict = {}
+        for key, bucket in hash_buckets.items():
+            bucket_blocks = []
+            current_block = []
+
+            for item in bucket:
+                # Serialize the current block + new item to check size
+                temp_block = current_block + [item]
+                serialized_block = pickle.dumps(temp_block)
+                serialized_size = len(serialized_block)
+
+                if serialized_size <= BLOCK_SIZE:
+                    # Add the item to the current block
+                    current_block.append(item)
+                else:
+                    # Save the current block and start a new one
+                    if current_block:
+                        bucket_blocks.append(current_block)
+                    current_block = [item]
+
+            # Add the last block (if not empty)
+            if current_block:
+                bucket_blocks.append(current_block)
+
+            # Add the bucket's blocks to the result dictionary
+            blocks_dict[key] = bucket_blocks
+
+        return blocks_dict
+
+    # def _insert_index(self, key, value):
+    #     bucket = self._hash(key)
+    #     self.table[index].append((key, value))  # Chaining to handle collisions
+
+    # def _search_index(self, key):
+    #     index = custom_hash_string(key, self.table_size)
+    #     for k, v in self.table[index]:
+    #         if k == key:
+    #             return v
+    #     return None
+
+    def _hash(self, key):
+        key_str = str(key)
+        hash_object = hashlib.sha256(key_str.encode('utf-8'))
+        hash_value = int(hash_object.hexdigest(), 16)
+
+        # Map the hash value to a bucket (+ 1 since first block is allocation table)
+        bucket = hash_value % NUM_BUCKETS + 1
+        return bucket

@@ -66,15 +66,19 @@ def main():
     SE = StorageEngine()
 
     # write fat
-    SE._write_block(FILE_PATH, 0, b'\x00\x00\x00\x00' * ALLOCATION_TABLE_SIZE)
+    SE._initialize_file(FILE_PATH)
+
+    # allocate for metadata
+    start_block = SE._allocate_block(FILE_PATH, 1)
     
     # Allocate and write data for each table
     for table_name, rows in data.items():
         serialized_table = pickle.dumps(rows)
-        start_block = SE._allocate_block(FILE_PATH)
-        SE._write_block(FILE_PATH, start_block, serialized_table)
+        block_num = SE._get_free_block(FILE_PATH)
+        SE._allocate_block(FILE_PATH, block_num)
+        SE._write_block(FILE_PATH, block_num, serialized_table)
         
-        metadata[table_name]['start_block'] = start_block
+        metadata[table_name]['start_block'] = block_num
         print(f"Table '{table_name}' written to block {start_block}.")
 
     # Write updated metadata to block 1
