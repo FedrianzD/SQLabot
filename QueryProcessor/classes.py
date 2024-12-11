@@ -145,23 +145,23 @@ class QueryProcessor:
                 left_str = self.read_condition(storageManager, node.left, table)
                 right_str = self.read_condition(storageManager, node.right, table)
             
-                if not isinstance(left_str, str) and not isinstance(right_str, str):
-                    parsed_conditionLeft = self.parseCondition(left_str.condition)
-                    parsed_conditionRight = self.parseCondition(right_str.condition)
+                if isinstance(left_str, str) and isinstance(right_str, str):
+                    parsed_conditionLeft = self.parseCondition(left_str)[0]
+                    parsed_conditionRight = self.parseCondition(right_str)[0]
                     print("parsed_conditionLeft")
                     print(parsed_conditionLeft)
-                    dataRetrive = DataRetrieval([table], list(), [parsed_conditionLeft, parsed_conditionRight])
+                    dataRetrive = DataRetrieval([table], list(), [Condition(parsed_conditionLeft["operand"],parsed_conditionLeft["operator"], parsed_conditionLeft["value"]), Condition(parsed_conditionRight["operand"], parsed_conditionRight["operator"], parsed_conditionRight["value"])])
                     rows = storageManager.read_block(dataRetrive)
                     return {"rows": rows}
                 else: 
-                    if isinstance(left_str, ConditionLeaf):
-                        parsed_conditionLeft = self.parseCondition(left_str.condition)
-                        dataRetrive = DataRetrieval([table], list(), parsed_conditionLeft)
+                    if isinstance(left_str, str):
+                        parsed_conditionLeft = self.parseCondition(left_str)[0]
+                        dataRetrive = DataRetrieval([table], list(), [Condition(parsed_conditionLeft["operand"],parsed_conditionLeft["operator"], parsed_conditionLeft["value"])])
                         rows = storageManager.read_block(dataRetrive)
                         return {"rows":  set(right_str["rows"]).intersection(rows)}
-                    elif isinstance(right_str, ConditionLeaf):
-                        parsed_conditionRight = self.parseCondition(right_str.condition)
-                        dataRetrive = DataRetrieval([table], list(), parsed_conditionRight)
+                    elif isinstance(right_str, str):
+                        parsed_conditionRight = self.parseCondition(right_str)[0]
+                        dataRetrive = DataRetrieval([table], list(), [Condition(parsed_conditionRight["operand"], parsed_conditionRight["operator"], parsed_conditionRight["value"])])
                         rows = storageManager.read_block(dataRetrive)
                         return {"rows":  set(left_str["rows"]).intersection(rows)}
                     else:
@@ -171,24 +171,33 @@ class QueryProcessor:
                 left_str = self.read_condition(storageManager, node.left, table)
                 right_str = self.read_condition(storageManager, node.right, table)
 
-                parsed_conditionLeft = self.parseCondition(left_str)
-                parsed_conditionRight = self.parseCondition(right_str)  
-                
-                dataRetrive = DataRetrieval([table], list(), parsed_conditionLeft)
-                rowsLeft = storageManager.read_block(dataRetrive)
-
-                dataRetrive = DataRetrieval([table], list(), parsed_conditionRight)
-                rowsRight = storageManager.read_block(dataRetrive)
-
-                set = set()
-                set.update(rowsLeft)
-                set.update(rowsRight)
-                
-                return {"rows": list(set)}
-
-            
-            # return Rows nanti
-            return None
+                if isinstance(left_str, str) and isinstance(right_str, str):
+                    parsed_conditionLeft = self.parseCondition(left_str)[0]
+                    parsed_conditionRight = self.parseCondition(right_str)[0]
+                    print("parsed_conditionLeft")
+                    print(parsed_conditionLeft)
+                    dataRetrive = DataRetrieval([table], list(), [Condition(parsed_conditionLeft["operand"],parsed_conditionLeft["operator"], parsed_conditionLeft["value"]), Condition(parsed_conditionRight["operand"], parsed_conditionRight["operator"], parsed_conditionRight["value"])])
+                    rows = storageManager.read_block(dataRetrive)
+                    return {"rows": rows}  
+                else: 
+                    if isinstance(left_str, str):
+                        parsed_conditionLeft = self.parseCondition(left_str)[0]
+                        dataRetrive = DataRetrieval([table], list(), [Condition(parsed_conditionLeft["operand"],parsed_conditionLeft["operator"], parsed_conditionLeft["value"])])
+                        rows = storageManager.read_block(dataRetrive)
+                        sets = set()
+                        set.update(rows)
+                        set.update(right_str["rows"])
+                        return {"rows":  list(sets)}
+                    elif isinstance(right_str, str):
+                        parsed_conditionRight = self.parseCondition(right_str)[0]
+                        dataRetrive = DataRetrieval([table], list(), [Condition(parsed_conditionRight["operand"], parsed_conditionRight["operator"], parsed_conditionRight["value"])])
+                        rows = storageManager.read_block(dataRetrive)
+                        sets = set()
+                        set.update(rows)
+                        set.update(left_str["rows"])
+                        return {"rows":  list(sets)}
+                    else:
+                        return {"rows":  list(set(left_str["rows"]).union(right_str["rows"]))}
 
 
     
@@ -230,35 +239,32 @@ class QueryProcessor:
                     leftAtr = match.group(1)
                     rightAtr = match.group(2)
                     res = self.hash_join(rowsleft, rowsright, leftAtr, rightAtr)
-                result = {"table": "", "condition": [], "columns": [], "rows": res}
+                result = {"table": "", "columns": [], "rows": res}
                 return result
             
             elif node.type == "TABLE":
-                return {"table": node.val, "condition": [], "columns": [], "rows": None}
+                return {"table": node.val, "columns": [], "rows": None}
             
             elif node.type == "SELECT":
                 result = self.read_tree(storageManager, node.childs[0])
                 if isinstance(node.val, ConditionNode):
-                    # print("masuk")
-                    result["rows"] = self.read_condition(storageManager=storageManager, node=node.val, table=result["table"])
-                    # rows = self.read_condition(node=node.val)
-
-                # parsed_condition = self.parseCondition(node.val)
-                # conditions = [(Condition(parsed_condition[i]["operand"].split('.')[1], parsed_condition[i]["operator"], self.convert_value(parsed_condition[i]["value"]))) for i in range(len(parsed_condition))]
-                
-                # data_retrieve = DataRetrieval([result["table"]], list(), conditions)
-                # rows = storageManager.read_block(data_retrieve)
-                return {"rows": rows}
+                    rows = self.read_condition(storageManager=storageManager, node=node.val, table=result["table"])
+                    if isinstance(rows, dict):
+                        result["rows"] = rows["rows"]
+                    elif isinstance(rows, str):
+                        parsed_condition = self.parseCondition(rows)[0]
+                        dataRetrive = DataRetrieval([result["table"]], list(), [Condition(parsed_condition["operand"],parsed_condition["operator"], parsed_condition["value"])])
+                        rows = storageManager.read_block(dataRetrive)
+                        result["rows"] = rows
+                return {"table": result["table"], "columns": [], "rows": result["rows"]}
             
             elif node.type == "PROJECT":
                 result = self.read_tree(storageManager, node.childs[0]) 
-                
                 result["columns"].extend(node.val.split(', '))
                 cols = [col.split(".")[1] for col in result['columns']]
                 if result["rows"] == None:
                     data_retrieve = DataRetrieval([result["table"]], cols, list())
                     result["rows"] = storageManager.read_block(data_retrieve)
-
                 res = [{column: row.data[column] for column in cols} for row in result["rows"]]
                 return {"rows": Rows(res, len(res))}
            
