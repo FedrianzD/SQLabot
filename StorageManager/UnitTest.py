@@ -9,7 +9,7 @@ def main():
     # SE.write_block(dw)
 
     # read
-    dv = DataRetrieval(['course'], [],[])
+    dv = DataRetrieval(['course'], ['coursename', 'year'],[Condition("course_id", ">", 5)])
     db = SE.read_block(dv)
     for el in db:
         json_output = json.dumps(el.data, indent=4)
