@@ -242,11 +242,10 @@ class StorageEngine:
             table_metadata['column_index'] = {}
         table_metadata['column_index'][column_name] = index_type
 
-        serialized_metadata = pickle.dumps(metadata)
-        self._set_block(FILE_PATH, 1, serialized_metadata)
+        self._set_block(FILE_PATH, 1, metadata)
 
         # Create the index
-        index_filename = f"{table}-index-{column_name}.dat"
+        index_filename = self.__get_index_file_name(table, column_name)
 
         self._initialize_file(index_filename)
 
@@ -269,7 +268,7 @@ class StorageEngine:
                 for block in bucket:
                     self._allocate_block(index_filename, key + 1, previous_block if previous_block else None)
                     
-                    self._set_block(index_filename, key + 1, pickle.dumps(block))
+                    self._set_block(index_filename, key + 1, block)
                     
                     previous_block = key + 1
 
@@ -339,7 +338,7 @@ class StorageEngine:
         """
         Mengupdate nilai suatu block. Harus include logic interaksi ke buffer di dalam sini
         """
-        return self._write_block(file_name, block_number, data)
+        return self._write_block(file_name, block_number, pickle.dumps(data))
 
     def _read_block(self, file_name: str, block_number):
         """
@@ -425,13 +424,15 @@ class StorageEngine:
         #looping buat cek masi ada block berikutnya ato ggak?
         return rows
         
+    def __get_index_file_name(self, table_name, column_name):
+        return f"{table_name}-index-{column_name}.dat"
 
     def _create_index_buckets(self, column_data):
         hash_buckets = {i: [] for i in range(NUM_BUCKETS)}
 
         for block, row_index, value in column_data:
             hash_key = self._hash(value) % NUM_BUCKETS
-            hash_buckets[hash_key].append((block, row_index))
+            hash_buckets[hash_key].append((value, block, row_index))
             
         blocks_dict = {}
         for key, bucket in hash_buckets.items():
@@ -462,12 +463,33 @@ class StorageEngine:
 
         return blocks_dict
 
-    # def _insert_index(self, key, value):
-    #     bucket = self._hash(key)
-    #     self.table[index].append((key, value))  # Chaining to handle collisions
+    def _insert_index(self, file_name: str, block_num: int, row_idx: int, value):
+        bucket = self._hash(value)
+        next_block = bucket
+
+        while (next_block != -1):
+            current_block = next_block
+            next_block = self._get_next_block(file_name, current_block)
+
+        rows = self._get_block(file_name, current_block)
+
+        new_entry = (value, block_num, row_idx)
+        appended_rows = rows + new_entry
+
+        if (len(pickle.dumps(appended_rows)) > BLOCK_SIZE):
+            prev_block = current_block
+
+            current_block = self._get_free_block(file_name)
+            self._allocate_block(file_name, current_block, prev_block)
+
+            self._set_block(file_name, current_block, new_entry)
+        else:
+            self._set_block(file_name, current_block, appended_rows)
+
+        return
 
     # def _search_index(self, key):
-    #     index = custom_hash_string(key, self.table_size)
+    #     bucket = self._hash(key)
     #     for k, v in self.table[index]:
     #         if k == key:
     #             return v
@@ -478,6 +500,6 @@ class StorageEngine:
         hash_object = hashlib.sha256(key_str.encode('utf-8'))
         hash_value = int(hash_object.hexdigest(), 16)
 
-        # Map the hash value to a bucket (+ 1 since first block is allocation table)
-        bucket = hash_value % NUM_BUCKETS + 1
+        # Map the hash value to a bucket
+        bucket = hash_value % NUM_BUCKETS
         return bucket
