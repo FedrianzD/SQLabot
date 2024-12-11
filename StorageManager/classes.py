@@ -219,7 +219,7 @@ class StorageEngine:
         self._save_database(db)
         return affected_rows
 
-    def set_index(self, table: str, column: str, index_type: str = "hash"):
+    def set_index(self, table: str, column_name: str, index_type: str = "hash"):
         # Load metadata
         metadata = self._get_block(FILE_PATH, 1)
         
@@ -227,25 +227,26 @@ class StorageEngine:
             raise ValueError(f"Table '{table}' does not exist in metadata.")
 
         table_metadata = metadata[table]
-        column_exists = any(col[0] == column for col in table_metadata['columns'])
-        if not column_exists:
-            raise ValueError(f"Column '{column}' does not exist in table '{table}'.")
+        column_idx = next((i for i, col in enumerate(table_metadata['columns']) if col[0] == column_name), None)
+
+        if column_idx is None:
+            raise ValueError(f"Column '{column_name}' does not exist in table '{table}'.")
 
         # Check if the column already has an index
-        if 'column_index' in table_metadata and column in table_metadata['column_index']:
-            print(f"Index already exists for column '{column}' in table '{table}'.")
+        if 'column_index' in table_metadata and column_name in table_metadata['column_index']:
+            print(f"Index already exists for column '{column_name}' in table '{table}'.")
             return
 
         # Add index information to metadata
         if 'column_index' not in table_metadata:
             table_metadata['column_index'] = {}
-        table_metadata['column_index'][column] = index_type
+        table_metadata['column_index'][column_name] = index_type
 
         serialized_metadata = pickle.dumps(metadata)
         self._set_block(FILE_PATH, 1, serialized_metadata)
 
         # Create the index
-        index_filename = f"{table}-index-{column}.dat"
+        index_filename = f"{table}-index-{column_name}.dat"
 
         self._initialize_file(index_filename)
 
@@ -255,8 +256,7 @@ class StorageEngine:
         while current_block != -1:
             block_data = self._get_block(FILE_PATH, current_block)
             for row_index, row in enumerate(block_data):
-                if column in row:
-                    column_data.append((current_block, row_index, row[column]))
+                column_data.append((current_block, row_index, row[column_idx]))
             current_block = self._get_next_block(FILE_PATH, current_block)
         
         hash_bucket_blocks = self._create_index_buckets(column_data)
