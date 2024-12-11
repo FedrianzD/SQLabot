@@ -2,6 +2,8 @@ from typing import List, Optional
 import os
 import pickle
 from typing import List, Dict, Union, TypeVar, Generic
+import FailureRecovery
+import json
 
 T = TypeVar('T')
 
@@ -118,16 +120,19 @@ class StorageEngine:
 
         return res
 
-    def _save_database(self, db: dict):
-        try:
-            f = open('data.dat', 'wb')
-        except IOError:
-            fd = os.open('data.dat', os.O_RDWR | os.O_CREAT)
-            f = os.fdopen(fd, 'wb') 
-        pickle.dump(db, f)
-        f.flush() 
-        os.fsync(f.fileno()) # biar atomic(?)
-        f.close()
+    def _save_buffer(self, failure: FailureRecovery):
+        for table_name, rows in failure.buffer.items():
+            if (table_name != "metadata" and table_name != "index"):
+                serialized_table = pickle.dumps(rows)
+                start_block = self._allocate_block('data.dat')
+                self._write_block('data.dat', start_block, serialized_table)
+                failure.buffer["metadata"][table_name]['start_block'] = start_block
+                print(f"Table '{table_name}' written to block {start_block}.")
+
+    # Write updated metadata to block 1
+        serialized_metadata = pickle.dumps(failure.buffer["metadata"])
+        self._write_block('data.dat', 1, serialized_metadata)
+
         print("Database written to disk") # for testing purposes
 
     def evaluate(self, conditions: List[Condition], row: dict):
@@ -287,11 +292,16 @@ class StorageEngine:
 
         return Statistic(n_r, b_r, l_r, f_r, V_a_r)
 
-    def _get_block(self, file_name:str, block_number):
+    def _get_block(self, failure:FailureRecovery, file_name:str, block_number):
         """
         Membaca block dari buffer bila ada, jika tidak akan _read_block()
         """
-        self._read_block(file_name, block_number)
+
+        # mekanisme read block dari file
+        serialized_data = self._read_block(file_name, block_number)
+        deserialized_data = pickle.loads(serialized_data)
+        json_output = json.dumps(deserialized_data, indent=4)
+        return (json_output)
 
     def _set_block(self, file_name: str, block_number, data):
         """
@@ -313,6 +323,7 @@ class StorageEngine:
         Menulis satu block ke file database di data.dat. Datanya gaperlu sepanjang satu block soalnya bakal dicek disini
         """
         with open(file_name, "r+b") as file:
+            overflow = False
             current_size = file.seek(0,2)
             write_start_point = block_number * BLOCK_SIZE
             if (current_size < write_start_point):
@@ -320,10 +331,17 @@ class StorageEngine:
                 file.write(padding)
             file.seek(block_number*BLOCK_SIZE)
             if (len(data) > BLOCK_SIZE): # kalo kelebihan dipotong...?
-                data[:BLOCK_SIZE]
+                data = data[:BLOCK_SIZE]
+                overflow = True
             elif len(data) < BLOCK_SIZE: # kalo kurang di-pad
                 data = data.ljust(BLOCK_SIZE, b'\x00') 
             data = file.write(data)
+            if (overflow):
+                next_block = self._allocate_block(file_name, block_number)
+                self._write_block(file_name, next_block, data[BLOCK_SIZE:])
+            file.flush() 
+            os.fsync(file.fileno()) # biar atomic(?)
+            file.close()
             return data
 
     def _get_free_block(self, file_name: str):
@@ -354,3 +372,12 @@ class StorageEngine:
         self._write_block(file_name, 0, allocation_block)
         
         return free_block
+
+    def _get_all_table_rows(self, file_name: str, failure: FailureRecovery, table_name: str):
+        metadata = failure.buffer["metadata"]
+        start_block = metadata[table_name]
+        rows = self._read_block(file_name, start_block)
+        #looping buat cek masi ada block berikutnya ato ggak?
+        failure.buffer[table_name] = rows
+        return rows
+        
