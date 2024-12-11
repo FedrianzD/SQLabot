@@ -39,23 +39,23 @@ metadata = {
 
 data = {
     'student': [
-        {'student_id': 1, 'fullname': 'Hiyori Tomoe', 'gpa': 3.5},
-        {'student_id': 2, 'fullname': 'Natsume Sakasaki', 'gpa': 3.9},
-        {'student_id': 3, 'fullname': 'Daikichi', 'gpa': float(2)}
+        (1, 'Hiyori Tomoe', 3.5),
+        (2, 'Natsume Sakasaki', 3.9),
+        (3, 'Daikichi', 2.0)
     ],
     'course': [
-        {'course_id': 1, 'year': 2024, 'coursename': 'Kalkulus 1A', 'description': 'lorem ipsum'},
-        {'course_id': 2, 'year': 2020, 'coursename': 'Dasar Ilmu Sihir 2', 'description': 'dolor sit amet'},
-        {'course_id': 3, 'year': 2021, 'coursename': 'Sistem Basis Data', 'description': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'}
+        (1, 2024, 'Kalkulus 1A', 'lorem ipsum'),
+        (2, 2020, 'Dasar Ilmu Sihir 2', 'dolor sit amet'),
+        (3, 2021, 'Sistem Basis Data', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
     ],
     'attends': [
-        {'student_id': 1, 'course_id': 3},
-        {'student_id': 2, 'course_id': 2},
-        {'student_id': 3, 'course_id': 1},
-        {'student_id': 2, 'course_id': 1},
-        {'student_id': 1, 'course_id': 1},
-        {'student_id': 1, 'course_id': 2},
-        {'student_id': 3, 'course_id': 3}
+        (1, 3),
+        (2, 2),
+        (3, 1),
+        (2, 1),
+        (1, 1),
+        (1, 2),
+        (3, 3)
     ]
 }
 
@@ -63,7 +63,7 @@ def main():
     with open(FILE_PATH, 'wb') as file:
         file.truncate(0)
 
-    SE = StorageEngine()
+    SE = StorageEngine(FILE_PATH)
 
     # write fat
     SE._initialize_file(FILE_PATH)
