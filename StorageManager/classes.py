@@ -101,13 +101,16 @@ class StorageEngine:
     def read_block(self, data_retrieval: DataRetrieval) -> List[Row]:
         # rows = [db[table]['rows'] for table in data_retrieval.table][0]
         # rows = self._load_table(data_retrieval.table[0])
-        rows = self._get_all_table_rows(self.path_data, data_retrieval.table[0])
+        table_name = data_retrieval.table[0]
+        rows = self._get_all_table_rows(self.path_data, table_name)
+        columns = self._column_interpreter(table_name)
         res = []
 
         for row in rows:
             match = True
             for condition in data_retrieval.conditions:
-                column_value = row.get(condition.column)
+                column_value = row[columns[condition.column]]
+                # column_value = row.get(condition.column)
                 if(column_value is None):
                     match = False
                     break
@@ -418,8 +421,12 @@ class StorageEngine:
             return int.from_bytes(allocation_block[current_number_block:current_number_block+4], byteorder='little')
         return -1
 
-    def column_interpreter(self, table_name):
-        columns = {el[0]:index for el,index in self.metadata[table_name]["columns"]}
+    def _column_interpreter(self, table_name: str) -> Dict[str, int]:
+        """
+        Untuk mendapatkan map yang berisi, keys: column dan value: indeks kolom
+        """
+        print(self.metadata[table_name]["columns"])
+        columns = {el[0]:index for(index,el) in enumerate (self.metadata[table_name]["columns"])}
         return columns
 
     def _get_all_table_rows(self, file_name: str, table_name: str):
