@@ -21,17 +21,18 @@ def main():
     # affected_rows = SE.delete_block(data_deletion)
 
     # read
-    dv = DataRetrieval(['course'], ['coursename', 'year'],[Condition("course_id", ">", 5)])
+    dv = DataRetrieval(['course'], ['coursename', 'year'],[Condition("course_id", ">", 2)])
     db = SE.read_block(dv)
     # dv = DataRetrieval(['course'], [],[])
     # db = SE.read_block(dv)
+    # print(db)
 
-    db = SE.set_index("test", "gim", "hash")
+    # db = SE.set_index("test", "gim", "hash")
     for el in db:
         json_output = json.dumps(el.data, indent=4)
         print(json_output)
 
-    print("affected row:")
+    # print("affected row:")
     # print(affected_rows)
 
 if __name__ == "__main__":

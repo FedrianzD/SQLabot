@@ -2,13 +2,14 @@ from typing import List, Optional
 import os
 import pickle
 from typing import List, Dict, Union, TypeVar, Generic
-import FailureRecovery
+# import FailureRecovery
 import json
 
 T = TypeVar('T')
 
 BLOCK_SIZE = 4096 
 ALLOCATION_TABLE_SIZE = 1024
+file_name = "StorageManager/data.dat"
 
 # Masih akan banyak revisi, nanti akan perblock dan di-handle oleh storage manager
 
@@ -84,12 +85,12 @@ class StorageEngine:
             f = os.fdopen(fd, 'rb') 
         db = pickle.load(f)
         f.close()
-        return db;
+        return db
 
     def read_block(self, data_retrieval: DataRetrieval) -> List[Row]:
-        db = self._read_database()
-        rows = [db[table]['rows'] for table in data_retrieval.table][0]
+        # rows = [db[table]['rows'] for table in data_retrieval.table][0]
         # rows = self._load_table(data_retrieval.table[0])
+        rows = self._get_all_table_rows(file_name, data_retrieval.table)
         res = []
 
         for row in rows:
@@ -120,20 +121,20 @@ class StorageEngine:
 
         return res
 
-    def _save_buffer(self, failure: FailureRecovery):
-        for table_name, rows in failure.buffer.items():
-            if (table_name != "metadata" and table_name != "index"):
-                serialized_table = pickle.dumps(rows)
-                start_block = self._allocate_block('data.dat')
-                self._write_block('data.dat', start_block, serialized_table)
-                failure.buffer["metadata"][table_name]['start_block'] = start_block
-                print(f"Table '{table_name}' written to block {start_block}.")
+    # def _save_buffer(self, failure: FailureRecovery):
+    #     for table_name, rows in failure.buffer.items():
+    #         if (table_name != "metadata" and table_name != "index"):
+    #             serialized_table = pickle.dumps(rows)
+    #             start_block = self._allocate_block('data.dat')
+    #             self._write_block('data.dat', start_block, serialized_table)
+    #             failure.buffer["metadata"][table_name]['start_block'] = start_block
+    #             print(f"Table '{table_name}' written to block {start_block}.")
 
-    # Write updated metadata to block 1
-        serialized_metadata = pickle.dumps(failure.buffer["metadata"])
-        self._write_block('data.dat', 1, serialized_metadata)
+    # # Write updated metadata to block 1
+    #     serialized_metadata = pickle.dumps(failure.buffer["metadata"])
+    #     self._write_block('data.dat', 1, serialized_metadata)
 
-        print("Database written to disk") # for testing purposes
+    #     print("Database written to disk") # for testing purposes
 
     def evaluate(self, conditions: List[Condition], row: dict):
         passing = True
@@ -292,7 +293,7 @@ class StorageEngine:
 
         return Statistic(n_r, b_r, l_r, f_r, V_a_r)
 
-    def _get_block(self, failure:FailureRecovery, file_name:str, block_number):
+    def _get_block(self, file_name: str, block_number, failure=None):
         """
         Membaca block dari buffer bila ada, jika tidak akan _read_block()
         """
@@ -300,8 +301,8 @@ class StorageEngine:
         # mekanisme read block dari file
         serialized_data = self._read_block(file_name, block_number)
         deserialized_data = pickle.loads(serialized_data)
-        json_output = json.dumps(deserialized_data, indent=4)
-        return (json_output)
+        # json_output = json.dumps(deserialized_data, indent=4)
+        return (deserialized_data)
 
     def _set_block(self, file_name: str, block_number, data):
         """
@@ -372,12 +373,26 @@ class StorageEngine:
         self._write_block(file_name, 0, allocation_block)
         
         return free_block
+    
+    def _get_next_block(self, file_name:str, current_number_block: int):
+        """
+        Untuk mendapatkan number of next block, kalau tidak ada maka return -1
+        """
+        allocation_block = self._read_block(file_name,0)
+        if(allocation_block[current_number_block:current_number_block+4]!='\xFF\xFF\xFF\xFF'):
+            return int.from_bytes(allocation_block[current_number_block:current_number_block+4], byteorder='little')
+        return -1
 
-    def _get_all_table_rows(self, file_name: str, failure: FailureRecovery, table_name: str):
-        metadata = failure.buffer["metadata"]
-        start_block = metadata[table_name]
-        rows = self._read_block(file_name, start_block)
+    def _get_all_table_rows(self, file_name: str, table_name: str):
+        metadata = self._get_block(file_name, 1)
+        print(metadata)
+        start_block = metadata[table_name[0]]["start_block"]
+        rows = self._get_block(file_name, start_block)
+        next_block = self._get_next_block(file_name, start_block)
+        while(next_block!=-1):
+            rows.append(self._get_block(file_name, next_block))
+            next_block = self._get_next_block(file_name, next_block)
+            
         #looping buat cek masi ada block berikutnya ato ggak?
-        failure.buffer[table_name] = rows
         return rows
         
