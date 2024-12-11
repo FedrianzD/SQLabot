@@ -211,12 +211,38 @@ class StorageEngine:
         self._save_database(db)
         return affected_rows
 
-    def set_index(self, table: str, column: str, index_type: str):
-        metadata = self._read_block(0)
+    def set_index(self, table: str, column: str, index_type: str = "hash"):
+        metadata = pickle.loads(self._read_block("data.dat", 1))
+        
+        if table not in metadata:
+            raise ValueError(f"Table '{table}' does not exist in metadata.")
 
-        print(pickle.loads(metadata))
-        return pickle.loads(metadata)
+        table_metadata = metadata[table]
+        column_exists = any(col[0] == column for col in table_metadata['columns'])
+        if not column_exists:
+            raise ValueError(f"Column '{column}' does not exist in table '{table}'.")
 
+        # Check if the column already has an index
+        if 'column_index' in table_metadata and column in table_metadata['column_index']:
+            print(f"Index already exists for column '{column}' in table '{table}'.")
+            return
+
+        index_filename = f"{table}_index_{column}"
+        with open(index_filename, 'w') as f:
+            f.write(f"Index Type: {index_type}\n")
+            f.write(f"Table: {table}\n")
+            f.write(f"Column: {column}\n")
+
+        if 'column_index' not in table_metadata:
+            table_metadata['column_index'] = {}
+        table_metadata['column_index'][column] = index_type
+
+        serialized_metadata = pickle.dumps(metadata)
+        self._set_block("data.dat", 1, serialized_metadata)
+
+        print(metadata)
+        return
+        
     def get_stats(self, table: str):
         # untuk sekarang, block hanya 1 dan file hanya 1
         db = self._read_database()
@@ -261,7 +287,19 @@ class StorageEngine:
 
         return Statistic(n_r, b_r, l_r, f_r, V_a_r)
 
-    def _read_block(self, block_number):
+    def _get_block(self, file_name:str, block_number):
+        """
+        Membaca block dari buffer bila ada, jika tidak akan _read_block()
+        """
+        self._read_block(file_name, block_number)
+
+    def _set_block(self, file_name: str, block_number, data):
+        """
+        Mengupdate nilai suatu block. Harus include logic interaksi ke buffer di dalam sini
+        """
+        self._write_block(file_name, block_number, data)
+
+    def _read_block(self, file_name: str, block_number):
         """
         Membaca file database di data.dat secara per block. Block 0 itu buat metadata jadi gaperlu dibaca kalo mau cari data doang
         """
