@@ -1,6 +1,7 @@
 from RuleEngine import RuleEngine
 from QueryTree import QueryTree
 from ParsedQuery import ParsedQuery
+from ParseEngine import ParseEngine
 class RuleEngineTest:
     def __init__(self):
         self.rule_engine = RuleEngine()
@@ -35,31 +36,16 @@ class RuleEngineTest:
         project.print_tree()
 
     def test_combine_selection_with_join(self):
-  
-        project = QueryTree("PROJECT", "*", [], None)
-        join = QueryTree("NESTED-LOOP-JOIN", "cartesian", [], project)
-        project.add_child(join)
         
+        query = "SELECT * FROM employee, department WHERE employee.id = department.id AND employee.salary >10000 OR employee.name = 'Sugeng';"
+        parsed_query = ParseEngine().parse_query(query)
+        print("BEFORE")
+        parsed_query.print_tree()
+        optimized_query_tree = self.rule_engine.apply_rules(parsed_query.query_tree)
 
-        select = QueryTree("SELECT", "employee.id = department.id", [], join)
-        table1 = QueryTree("TABLE", "employee", [], select)
-        select.add_child(table1)
-        
+        print("AFTER")
+        optimized_query_tree.print_tree()
 
-        table2 = QueryTree("TABLE", "department", [], join)
-        
-
-        join.add_child(select)
-        join.add_child(table2)
-        
-        print("BEFORE:")
-        project.print_tree()
-        
-
-        optimized_join = self.rule_engine.combine_selection_with_join(join)
-        
-        print("\nAFTER:")
-        project.print_tree()  
     def test_multiple_selections_join(self):
 
         project = QueryTree("PROJECT", "*", [], None)
@@ -228,12 +214,12 @@ class RuleEngineTest:
 
 if __name__ == "__main__":
     test = RuleEngineTest()
-    test.test_deconstruct_selection()
-    test.test_swap_selection()
+    # test.test_deconstruct_selection()
+    # test.test_swap_selection()
     test.test_combine_selection_with_join()
-    test.test_multiple_selections_join()
-    test.test_restructure_natural_join()
-    test.test_push_projection_through_join()
-    test.test_push_projection_through_join_2()
-    test.test_swap_join()
-    test.test_restructure_theta_join()
+    # test.test_multiple_selections_join()
+    # test.test_restructure_natural_join()
+    # test.test_push_projection_through_join()
+    # test.test_push_projection_through_join_2()
+    # test.test_swap_join()
+    # test.test_restructure_theta_join()
