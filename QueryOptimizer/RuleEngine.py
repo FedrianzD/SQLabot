@@ -1,50 +1,31 @@
 from QueryTree import QueryTree
-import ParsedQuery
+
 from Nodes import ConditionNode, ConditionLeaf, ConditionOperator, NodeType
-from ParseEngine import ParseEngine
+
+
 class RuleEngine:
 
-    # Conjunctive selection operations can be deconstructed into a sequence of individual selections
-
-    def deconstruct_selection(self, select: QueryTree) -> QueryTree:
-        if select.type != "SELECT":
-            return select
-
-        conditions = select.val.split(" AND ")
-        new_tree = QueryTree("SELECT", conditions[0], select.childs, select.parent)
-
-        current_node = new_tree
-        for condition in conditions[1:]:
-            new_select = QueryTree("SELECT", condition, current_node.childs, current_node)
-            current_node.childs = [new_select]
-            current_node = new_select
-
-        return new_tree
 
     # Selection operations are commutative
 
-    def swap_selection(self, select_parent: QueryTree) -> QueryTree:
-        if select_parent.type != "SELECT" or not select_parent.childs or select_parent.childs[0].type != "SELECT":
-            return select_parent
+    def swap_selection(self, tree: QueryTree) -> QueryTree:
+        if (tree.type != NodeType.SELECT.value or 
+            not tree.childs or 
+            tree.childs[0].type != NodeType.SELECT.value):
+            return tree
 
-        select_child = select_parent.childs[0]
 
-        select_parent.childs = select_child.childs
-        for child in select_child.childs:
-            child.parent = select_parent
+        parent_condition = tree.val
+        child_condition = tree.childs[0].val
 
-        select_child.childs = [select_parent]
-        select_child.parent = select_parent.parent
 
-        if select_parent.parent:
-            for i, child in enumerate(select_parent.parent.childs):
-                if child == select_parent:
-                    select_parent.parent.childs[i] = select_child
-                    break
+        new_parent = QueryTree(NodeType.SELECT.value, child_condition, [], tree.parent)
+        new_child = QueryTree(NodeType.SELECT.value, parent_condition, [], new_parent)
+     
+        new_child.add_child(tree.childs[0].childs[0])
+        new_parent.add_child(new_child)
 
-        select_parent.parent = select_child
-
-        return select_child
+        return new_parent
 
 
     # Selections can be combined with Cartesian products and theta joins.
@@ -76,142 +57,90 @@ class RuleEngine:
 
         return tree
         
-    #  Natural join operations are associative:
-
-    def restructure_natural_join(self, tree: QueryTree) -> QueryTree:
-
-        if tree.type != "NESTED-LOOP-JOIN" or tree.val != "natural":
+    #  join operations are associative:
+    def restructure_join(self, tree: QueryTree) -> QueryTree:
+        if tree.type != NodeType.JOIN.value:
             return tree
 
-
         if (len(tree.childs) == 2 and 
-            tree.childs[0].type == "NESTED-LOOP-JOIN" and 
-            tree.childs[0].val == "natural"):
+            tree.childs[0].type == NodeType.JOIN.value):
             
-           
+            # Get nodes
             join1 = tree
             join2 = tree.childs[0]
-            A = join2.childs[0]  
-            B = join2.childs[1]  
-            C = join1.childs[1]  
-            
-        
-            new_right_join = QueryTree("NESTED-LOOP-JOIN", "natural", [], None)
-            new_right_join.add_child(B)
-            new_right_join.add_child(C)
-            
-            new_root_join = QueryTree("NESTED-LOOP-JOIN", "natural", [], tree.parent)
-            new_root_join.add_child(A)
-            new_root_join.add_child(new_right_join)
-            
-         
+            A = join2.childs[0]  # First table
+            B = join2.childs[1]  # Second table
+            C = join1.childs[1]  # Third table
+
+            # Create inner join with A and C
+            new_inner_join = QueryTree(NodeType.JOIN.value, join1.val, [], None)
+            new_inner_join.add_child(A)
+            new_inner_join.add_child(C)
+
+            # Create outer join with inner join and B
+            new_outer_join = QueryTree(NodeType.JOIN.value, join2.val, [], tree.parent)
+            new_outer_join.add_child(new_inner_join)
+            new_outer_join.add_child(B)
+
             if tree.parent:
                 for i, child in enumerate(tree.parent.childs):
                     if child == tree:
-                        tree.parent.childs[i] = new_root_join
+                        tree.parent.childs[i] = new_outer_join
                         break
-            
-            return new_root_join
-            
-        return tree    
-    
 
-
-    # The projection operation distributes over the theta join operation
-
-    def push_projection_through_join(self, tree: QueryTree) -> QueryTree:
-
-        if tree.type != "PROJECT":
-            return tree
-            
-        join_node = tree.childs[0] if tree.childs else None
-        if not join_node or join_node.type != "NESTED-LOOP-JOIN":
-            return tree
-            
-       
-        proj_attrs = [attr.strip() for attr in tree.val.split(",")]
-        
-
-        left_attrs = []
-        right_attrs = []
-        
-        for attr in proj_attrs:
-            if "." in attr:
-                relation, column = attr.split(".")
-
-                if relation == join_node.childs[0].val:  
-                    left_attrs.append(attr)
-                elif relation == join_node.childs[1].val:  
-                    right_attrs.append(attr)
-        
-
-        if not (left_attrs or right_attrs):
-            return tree
-            
-
-        if left_attrs:
-            left_proj = QueryTree("PROJECT", ", ".join(left_attrs), [], None)
-            left_proj.add_child(join_node.childs[0])
-            join_node.childs[0] = left_proj
-            
-        if right_attrs:
-            right_proj = QueryTree("PROJECT", ", ".join(right_attrs), [], None)
-            right_proj.add_child(join_node.childs[1])
-            join_node.childs[1] = right_proj
-        
+            return new_outer_join
+        tree.print_tree()
         return tree
+        
+
+
 
   # Theta-join operations (and natural joins) are commutative
 
     def swap_join(self, tree: QueryTree) -> QueryTree:
-        if tree.type != "NESTED-LOOP-JOIN":
+        if tree.type != NodeType.JOIN.value:
             return tree
         tree.childs[0],  tree.childs[1] = tree.childs[1],  tree.childs[0]
         return tree
     
 
-     #  Theta joins are associative 
+        #  Theta joins are associative 
     def restructure_theta_join(self, tree: QueryTree) -> QueryTree:
-        
-        if tree.type != "NESTED-LOOP-JOIN":
+        if tree.type != NodeType.JOIN.value:
             return tree
-            
-        
+                
         left_child = tree.childs[0] if len(tree.childs) > 0 else None
-        if not left_child or left_child.type != "NESTED-LOOP-JOIN":
+        if not left_child or left_child.type != NodeType.JOIN.value:
             return tree
-
 
         E1 = left_child.childs[0]  
-        while E1.type == "SELECT":
+        while E1.type == NodeType.SELECT.value:
             E1 = E1.childs[0]
         E1_top = left_child.childs[0] 
-        
 
         E2 = left_child.childs[1]  
-        while E2.type == "SELECT":
+        while E2.type == NodeType.SELECT.value:
             E2 = E2.childs[0]
         E2_top = left_child.childs[1]  
-        
-     
+
         E3 = tree.childs[1]  
-        while E3.type == "SELECT":
+        while E3.type == NodeType.SELECT.value:
             E3 = E3.childs[0]
         E3_top = tree.childs[1]  
+
         
         cond1 = left_child.val   
         cond12 = tree.val          
 
-
-        new_right_join = QueryTree("NESTED-LOOP-JOIN", cond12, [], None)
+      
+        new_right_join = QueryTree(NodeType.JOIN.value, cond12, [], None)
         new_right_join.add_child(E2_top) 
         new_right_join.add_child(E3_top)  
 
-       
-        new_root_join = QueryTree("NESTED-LOOP-JOIN", cond1, [], tree.parent)
+        new_root_join = QueryTree(NodeType.JOIN.value, cond1, [], tree.parent)
         new_root_join.add_child(E1_top) 
         new_root_join.add_child(new_right_join)
-    
+
         if tree.parent:
             for i, child in enumerate(tree.parent.childs):
                 if child == tree:
@@ -219,12 +148,132 @@ class RuleEngine:
                     break
         
         return new_root_join
+    
+
+
+    def _extract_attributes_from_condition(self, condition: str) -> list:
+        tokens = condition.split()
+        return [token for token in tokens if '.' in token]
+
+    def _condition_involves_only_tables(self, condition: ConditionNode, tables: list) -> bool:
+        if isinstance(condition, ConditionLeaf):
+            # Check if all attributes in condition belong to given tables
+            attributes = self._extract_attributes_from_condition(condition.condition)
+            return all(any(attr.startswith(f"{table}.") for table in tables) 
+                    for attr in attributes if '.' in attr)
+        elif isinstance(condition, ConditionOperator):
+            return (self._condition_involves_only_tables(condition.left, tables) and 
+                    self._condition_involves_only_tables(condition.right, tables))
+        return False
+
+    def _get_tables_from_subtree(self, node: QueryTree) -> list:
+        tables = []
+        if node.type == NodeType.TABLE.value:
+            tables.append(node.val)
+        for child in node.childs:
+            tables.extend(self._get_tables_from_subtree(child))
+        return tables
+
+    def push_selection_into_join(self, tree: QueryTree) -> QueryTree:
+        if tree.type != NodeType.SELECT.value:
+            return tree
         
+        if len(tree.childs) != 1 or tree.childs[0].type != NodeType.JOIN.value:
+            return tree
+
+        join_node = tree.childs[0]
+        selection_condition = tree.val
+        pushed_conditions = set()
+
+        
+        conditions = self._split_and_conditions(selection_condition)
+        
+        # Sort conditions by level (leaf nodes first)
+        conditions.sort(key=lambda x: self._get_condition_depth(x))
+        
+        for condition in conditions:
+            if condition in pushed_conditions:
+                continue
+                
+            left_tables = self._get_tables_from_subtree(join_node.childs[0])
+            right_tables = self._get_tables_from_subtree(join_node.childs[1])
+            
+            left_only = self._condition_involves_only_tables(condition, left_tables)
+            right_only = self._condition_involves_only_tables(condition, right_tables)
+            
+            if left_only or right_only:
+                target_child = join_node.childs[0] if left_only else join_node.childs[1]
+                pushed_conditions.add(condition)
+                
+               
+                new_select = QueryTree(NodeType.SELECT.value, condition, [], None)
+                
+                if target_child.type == NodeType.SELECT.value:
+                    # Check if condition not already pushed to lower level
+                    if not self._condition_exists_in_select(condition, target_child.val):
+                        existing_condition = target_child.val
+                        combined_condition = ConditionOperator('AND', existing_condition, condition)
+                        target_child.val = combined_condition
+                else:
+                    new_select.add_child(target_child)
+                    if left_only:
+                        join_node.childs[0] = new_select
+                    else:
+                        join_node.childs[1] = new_select
+        
+        # Remove original SELECT if all conditions were pushed
+        remaining_conditions = [c for c in conditions if c not in pushed_conditions]
+        if not remaining_conditions:
+            join_node.parent = tree.parent
+            return join_node
+        
+        # Update original SELECT with remaining conditions
+        if len(remaining_conditions) == 1:
+            tree.val = remaining_conditions[0]
+        else:
+            tree.val = self._combine_conditions(remaining_conditions)
+                
+        return tree
+
+    def _get_condition_depth(self, condition: ConditionNode) -> int:
+        """Get depth of condition node. Leaf nodes have depth 0."""
+        if isinstance(condition, ConditionLeaf):
+            return 0
+        return 1 + max(self._get_condition_depth(condition.left), 
+                    self._get_condition_depth(condition.right))
+
+    def _combine_conditions(self, conditions: list) -> ConditionNode:
+        """Combine multiple conditions with AND operators"""
+        if not conditions:
+            return None
+        result = conditions[0]
+        for condition in conditions[1:]:
+            result = ConditionOperator('AND', result, condition)
+        return result
+
+    def _split_and_conditions(self, condition: ConditionNode) -> list:
+        if isinstance(condition, ConditionOperator) and condition.operator == 'AND':
+            return self._split_and_conditions(condition.left) + self._split_and_conditions(condition.right)
+        return [condition]
+
+
+    def _condition_exists_in_select(self, condition: ConditionNode, select_condition: ConditionNode) -> bool:
+        if condition == select_condition:
+            return True
+        if isinstance(select_condition, ConditionOperator) and select_condition.operator == 'AND':
+            return (self._condition_exists_in_select(condition, select_condition.left) or 
+                    self._condition_exists_in_select(condition, select_condition.right))
+        return False
+
+ 
 
 
     def apply_rules(self, tree: QueryTree) -> QueryTree:
         
-        tree = self.combine_selection_with_join(tree)
+        # tree = self.combine_selection_with_join(tree)
+        # tree = self.restructure_join(tree)
+        # tree = self.restructure_theta_join(tree)
+        tree = self.push_selection_into_join(tree)
         # tambah lagi disini atau diatasya 
 
 

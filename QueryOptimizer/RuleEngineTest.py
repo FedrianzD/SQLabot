@@ -75,36 +75,17 @@ class RuleEngineTest:
         print("\nAFTER (Multiple Selections):")
         project.print_tree() 
 
-    def test_restructure_natural_join(self):
+    def test_restructure_join(self):
         
-        project = QueryTree("PROJECT", "*", [], None)
-        
-     
-        top_join = QueryTree("NESTED-LOOP-JOIN", "natural", [], project)
-        project.add_child(top_join)
-        
+        query = "SELECT * FROM employee JOIN department ON employee.dept_id = department.id JOIN location ON location.id = employee.id;"
 
-        lower_join = QueryTree("NESTED-LOOP-JOIN", "natural", [], top_join)
-        
+        parsed_query = ParseEngine().parse_query(query)
+        print("BEFORE")
+        parsed_query.print_tree()
+        optimized_query_tree = self.rule_engine.apply_rules(parsed_query.query_tree)
 
-        table_A = QueryTree("TABLE", "student", [], lower_join)
-        table_B = QueryTree("TABLE", "enrollment", [], lower_join)
-        table_C = QueryTree("TABLE", "course", [], top_join)
-        
-    
-        lower_join.add_child(table_A)
-        lower_join.add_child(table_B)
-        top_join.add_child(lower_join)
-        top_join.add_child(table_C)
-        print("\nRESTRUCTURE NATURAL JOIN\n")
-        print("BEFORE (Left-deep tree):")
-        project.print_tree()
-        
-  
-        optimized_join = self.rule_engine.restructure_natural_join(top_join)
-        
-        print("\nAFTER (Right-deep tree):")
-        project.print_tree()
+        print("AFTER")
+        optimized_query_tree.print_tree()
 
     def test_push_projection_through_join(self):
 
@@ -172,54 +153,53 @@ class RuleEngineTest:
         project.print_tree()
 
     def test_restructure_theta_join(self):
+        # Complex query with multiple joins and conditions
+        query = """
+        SELECT * 
+        FROM employee 
+        JOIN department 
+            ON employee.dept_id = department.id 
+            AND employee.salary > 50000
+        JOIN location 
+            ON department.location_id = location.id 
+            AND location.country = 'USA'
+        JOIN project
+            ON project.dept_id = department.id
+            AND project.budget > 100000;
+        """
 
-        project_node = QueryTree("PROJECT", "*", [], None)
-        
+        parsed_query = ParseEngine().parse_query(query)
+        print("THETA JOIN RESTRUCTURE")
+        print("BEFORE:")
+        parsed_query.print_tree()
 
-        top_join = QueryTree("NESTED-LOOP-JOIN", "department.project_id = project.id", [], project_node)
-        project_node.add_child(top_join)
+        # Apply optimization
+        optimized_query_tree = self.rule_engine.restructure_theta_join(parsed_query.query_tree)
         
+        print("\nAFTER:")
+        optimized_query_tree.print_tree()
 
-        lower_join = QueryTree("NESTED-LOOP-JOIN", "employee.dept_id = department.id", [], top_join)
-        
-  
-        select_emp = QueryTree("SELECT", "employee.salary > 50000", [], lower_join)
-        table_employee = QueryTree("TABLE", "employee", [], select_emp)
-        select_emp.add_child(table_employee)
-        
-    
-        select_dept = QueryTree("SELECT", "department.location = 'NY'", [], lower_join)
-        table_department = QueryTree("TABLE", "department", [], select_dept)
-        select_dept.add_child(table_department)
-        
-  
-        select_proj = QueryTree("SELECT", "project.budget > 100000", [], top_join)
-        table_project = QueryTree("TABLE", "project", [], select_proj)
-        select_proj.add_child(table_project)
-        
-
-        lower_join.add_child(select_emp)
-        lower_join.add_child(select_dept)
-        top_join.add_child(lower_join)
-        top_join.add_child(select_proj)
-        print("\nRESTRUCTURE THETA JOIN\n")
+    def test_push_selection(self):
+        query = "SELECT * FROM employee NATURAL JOIN location NATURAL JOIN department WHERE (employee.salary > 5000 AND employee.id = 5) OR (location.country = employee.name OR location.country = 'aa');"
+        # query = "SELECT * FROM employee NATURAL JOIN location WHERE employee.salary > 5000 AND employee.id = 5 AND location.country = 'a';"
+        parsed_query = ParseEngine().parse_query(query)
+        print(query)
         print("BEFORE")
-        project_node.print_tree()
-        
+        parsed_query.print_tree()
+        optimized_query_tree = self.rule_engine.apply_rules(parsed_query.query_tree)
 
-        optimized_join = self.rule_engine.restructure_theta_join(top_join)
-        
         print("AFTER")
-        project_node.print_tree()
+        optimized_query_tree.print_tree()
 
 if __name__ == "__main__":
     test = RuleEngineTest()
     # test.test_deconstruct_selection()
     # test.test_swap_selection()
-    test.test_combine_selection_with_join()
+    # test.test_combine_selection_with_join()
     # test.test_multiple_selections_join()
-    # test.test_restructure_natural_join()
+    # test.test_restructure_join()
     # test.test_push_projection_through_join()
     # test.test_push_projection_through_join_2()
     # test.test_swap_join()
     # test.test_restructure_theta_join()
+    test.test_push_selection()
