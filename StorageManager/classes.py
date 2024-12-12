@@ -540,6 +540,30 @@ class StorageEngine:
             next_block = self._get_next_block(file_name, current_block)
 
         return result
+    
+    def _update_index(self, table_name: str, column_name: str, block_num: int, row_idx: int, old_value, new_value):
+        file_name = self.__get_index_file_name(table_name, column_name)
+
+        old_bucket = self._hash(old_value)
+        next_block = old_bucket + 1
+
+        while next_block != -1:
+            current_block = next_block
+            rows = self._get_block(file_name, current_block)
+
+            for i, row in enumerate(rows):
+                b, r = row[1], row[2]
+
+                if (b == block_num and r == row_idx):
+                    rows.pop(i)
+
+                    self._set_block(file_name, current_block, rows)
+
+                    self._insert_index(table_name, column_name, block_num, row_idx, new_value)
+
+                    return
+                
+            next_block = self._get_next_block(file_name, current_block)
 
     def _hash(self, key):
         key_str = str(key)
