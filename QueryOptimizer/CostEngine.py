@@ -40,7 +40,7 @@ class CostEngine:
         self.stats_cache: Dict[str, Statistic] = {}
         
         self.t_s = 1  # Seek time (ms)
-        self.t_t = 0.1  # Transfer time per block (ms)
+        self.t_t = 0  # Transfer time per block (ms)
         self.M = 100   # Memory size in blocks
         self.bb = 10   # Blocking buffer size
         
@@ -371,45 +371,16 @@ class CostEngine:
             
         return SelectionType.FILE_SCAN
 
-
-    # ! MAIN COST ENGINE SECTION
     # DONE CHECKING
-    def get_cost(self, query_tree: QueryTree) -> float:
-        # Calculate total cost of query plan
-        if not query_tree:
-            return 0
-
-        operation_cost = self._calculate_operation_cost(query_tree)
-        child_costs = sum(self.get_cost(child) for child in query_tree.childs)
-        
-        return operation_cost + child_costs
-
-
-    def _calculate_operation_cost(self, node: QueryTree) -> float:
-        node_type = NodeType(node.type)
-        
-        if node_type == NodeType.SELECT:
-            return self.calculate_select_node_cost(node)
-        elif node_type == NodeType.JOIN:
-            return self._calculate_join_node_cost(node)
-        elif node_type == NodeType.PROJECT:
-            return self._calculate_projection_cost(node)
-        elif node_type == NodeType.ORDER_BY:
-            return self._calculate_sort_cost(node)
-        elif node_type == NodeType.UPDATE:
-            return self._calculate_update_cost(node)
-        
-        return 0
-
     def calculate_selection_cost(self,
                                selection_type: SelectionType,
                                stats: Statistic,
                                index_type: Optional[IndexType] = None) -> float:
-        # Calculate cost of selection operation
         if index_type is None:
             index_type = IndexType.NONE
 
-        matching_records = stats.n_r // 10  # Assume 10% selectivity
+        # * Replace with size estimate calculation
+        matching_records = stats.n_r // 10 
         matching_blocks = stats.b_r // 10
             
         # Hash Index Cases    
@@ -448,6 +419,36 @@ class CostEngine:
                 
         # Full Table Scan
         return stats.b_r * self.t_t + self.t_s
+
+
+    # ! MAIN COST ENGINE SECTION
+    # DONE CHECKING
+    def get_cost(self, query_tree: QueryTree) -> float:
+        # Calculate total cost of query plan
+        if not query_tree:
+            return 0
+
+        operation_cost = self._calculate_operation_cost(query_tree)
+        child_costs = sum(self.get_cost(child) for child in query_tree.childs)
+        
+        return operation_cost + child_costs
+
+
+    def _calculate_operation_cost(self, node: QueryTree) -> float:
+        node_type = NodeType(node.type)
+        
+        if node_type == NodeType.SELECT:
+            return self.calculate_select_node_cost(node)
+        elif node_type == NodeType.JOIN:
+            return self._calculate_join_node_cost(node)
+        elif node_type == NodeType.PROJECT:
+            return self._calculate_projection_cost(node)
+        elif node_type == NodeType.ORDER_BY:
+            return self._calculate_sort_cost(node)
+        elif node_type == NodeType.UPDATE:
+            return self._calculate_update_cost(node)
+        
+        return 0
 
     def _calculate_update_cost(self, node: QueryTree) -> float:
         # Calculate cost of update operation

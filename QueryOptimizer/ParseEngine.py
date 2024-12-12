@@ -105,6 +105,7 @@ class ParseEngine:
                 return ParsedQuery(query, tree)
             else:
                 tree = self.parse_select_statement()
+
                 return ParsedQuery(query, tree)
             
     def parse_update_statement(self) -> QueryTree:
