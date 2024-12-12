@@ -5,10 +5,8 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from StorageManager.classes import Statistic
 from ParseEngine import ParseEngine  
-from CostEngine2 import CostEngine
-from CostTypes import JoinMethod, SelectionType, IndexType
-from QueryTree import QueryTree
-from Nodes import NodeType
+from QueryOptimizer.CostEngine import CostEngine
+from CostTypes import  SelectionType, IndexType
 
 class TestCostEngine(unittest.TestCase):
     def setUp(self):
