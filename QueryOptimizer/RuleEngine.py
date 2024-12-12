@@ -1,6 +1,7 @@
 from QueryTree import QueryTree
 import ParsedQuery
-
+from Nodes import ConditionNode, ConditionLeaf, ConditionOperator, NodeType
+from ParseEngine import ParseEngine
 class RuleEngine:
 
     # Conjunctive selection operations can be deconstructed into a sequence of individual selections
@@ -48,49 +49,33 @@ class RuleEngine:
 
     # Selections can be combined with Cartesian products and theta joins.
     def combine_selection_with_join(self, tree: QueryTree) -> QueryTree:
-
-        if tree.type != "NESTED-LOOP-JOIN" or tree.val != "cartesian":
+       
+        if tree.type != NodeType.SELECT.value or tree.childs[0].type != NodeType.CARTESIAN_PRODUCT.value:
             return tree
 
- 
-        all_conditions = []
-        new_children = []
+    
+        conditions = []
+        if isinstance(tree.val, ConditionNode):
+            conditions.append(tree.val)
 
-        for child in tree.childs:
-            current = child
-            child_conditions = []
-            
-  
-            while current.type == "SELECT":
-                child_conditions.append(current.val)
-                current = current.childs[0]
-            
-   
-            all_conditions.extend(child_conditions)
-            
-          
-            new_children.append(current)
+        if conditions:
+         
+            combined_condition = conditions[0]
+            for condition in conditions[1:]:
+                combined_condition = ConditionOperator('AND', combined_condition, condition)
 
-        if all_conditions:
-   
-            new_join = QueryTree("NESTED-LOOP-JOIN", " AND ".join(all_conditions), [], tree.parent)
+            new_join = QueryTree(NodeType.JOIN.value, combined_condition, [], tree.parent)
             
-     
-            for child in new_children:
+        
+            cartesian = tree.childs[0]
+            for child in cartesian.childs:
                 child.parent = new_join
                 new_join.add_child(child)
-                
-           
-            if tree.parent:
-                for i, child in enumerate(tree.parent.childs):
-                    if child == tree:
-                        tree.parent.childs[i] = new_join
-                        break
-            
+
             return new_join
-        
+
         return tree
-    
+        
     #  Natural join operations are associative:
 
     def restructure_natural_join(self, tree: QueryTree) -> QueryTree:
@@ -235,3 +220,17 @@ class RuleEngine:
         
         return new_root_join
         
+
+
+    def apply_rules(self, tree: QueryTree) -> QueryTree:
+        
+        tree = self.combine_selection_with_join(tree)
+        # tambah lagi disini atau diatasya 
+
+
+        for i in range(len(tree.childs)):
+            tree.childs[i] = self.apply_rules(tree.childs[i])
+        
+        return tree
+
+

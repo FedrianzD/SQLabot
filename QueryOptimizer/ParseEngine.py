@@ -105,6 +105,9 @@ class ParseEngine:
                 return ParsedQuery(query, tree)
             else:
                 tree = self.parse_select_statement()
+                tables = self.get_table_schemas()
+                self.resolve_bare_attributes(tree, tables)
+                self.expand_star(ParsedQuery(query, tree), tables)
                 return ParsedQuery(query, tree)
             
     def parse_update_statement(self) -> QueryTree:
