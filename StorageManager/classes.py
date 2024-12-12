@@ -167,7 +167,7 @@ class StorageEngine:
         return set([tuple([row[key] for key in keys]) for row in db[table]['rows']])
 
     def write_block(self, data_write: DataWrite):
-        db = self._read_database()
+        db = self.get_metadata()
         affected_rows = 0
 
         # cari table yang akan di-write
@@ -197,15 +197,18 @@ class StorageEngine:
                             newrow[data_write.column[i]] = data_write.new_val[i]
                         except:
                             newrow[tablecols[i]] = self.type_emptyval[db[table]['columns'][i][1][:7]]
-                    db[table]['rows'].append(newrow)
+                    rows = self._get_all_table_rows(self.path_data, table)
+                    rows.append(newrow)
+                    self._set_block(self.path_data, db[table]['start_block'], rows)
                     affected_rows += 1;
                 
                 else: # update
                     primary_tobe_changed = [item for item in primary_keys if item in data_write.column]
                     primary_values = self.get_all_primary_values(db, table, primary_keys)
-                    for i in range (len(db[table]['rows'])):
+                    rows = self._get_all_table_rows(self.path_data, table)
+                    for i in range (len(rows)):
                         try:
-                            if (self.evaluate(data_write.condition, db[table]['rows'][i])):
+                            if (self.evaluate(data_write.condition, rows[i])):
                                 # proses Primary Key constraint hanya jika ada primary key yang akan diubah
                                 if (primary_tobe_changed):
                                     new_keys = tuple([data_write.new_val[data_write.column.index(primary_keys[k])] if primary_keys[k] in primary_tobe_changed else primary_values[i][k] for k in range(len(primary_keys))])
@@ -215,17 +218,32 @@ class StorageEngine:
                                     
                                 for j in range(len(data_write.column)):
                                     if (data_write.column[j] in tablecols):
-                                        db[table]['rows'][i][data_write.column[j]] = data_write.new_val[j]
+                                        rows[i][data_write.column[j]] = data_write.new_val[j]
                                 
                                 affected_rows += 1
                         except:
                             print("Wrong operators")
                             return 0            
+                    self._set_block(self.path_data, db[table]['start_block'], rows)
             else:
                 pass
 
-        self._save_database(db)
         return affected_rows
+    
+    def delete_block(self, table_name: str, conditions: List[Condition]):
+        rows = self._get_all_table_rows(self.path_data, table_name)
+        columns = self.column_interpreter(table_name)
+        updated_rows = []
+
+        for row in rows:
+            if not self.evaluate(conditions, row):
+                updated_rows.append(row)
+
+        start_block = self.metadata[table_name]["start_block"]
+        self._set_block(self.path_data, start_block, updated_rows)
+
+        return len(rows) - len(updated_rows)
+
 
     def set_index(self, table: str, column_name: str, index_type: str = "hash"):
         if table not in self.metadata:
