@@ -6,12 +6,14 @@ from QueryOptimizer.ParseEngine import ParseEngine
 from QueryProcessor.classes import QueryProcessor
 from StorageManager.classes import StorageEngine
 from ConcurrencyControlManager.classes import ConcurrencyControlManager
+from FailureRecovery.classes import *
 
 class SQLabot:
     def __init__(self):
         self.queryProcessor = QueryProcessor()
         self.queryOptimizer = ParseEngine()
-        self.concurrencyControlManager = ConcurrencyControlManager()
+        self.failureRecovery = FailureRecovery()
+        self.concurrencyControlManager = ConcurrencyControlManager(self.failureRecovery)
         self.storageManager = StorageEngine()
 
     def run(self, query, result_queue):
