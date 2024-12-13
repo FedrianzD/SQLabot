@@ -41,9 +41,7 @@ class TestCostEngine(unittest.TestCase):
             )
         }
 
-        self.cost_engine = CostEngine()
-        self.cost_engine._stats_cache = self.mock_stats
-        self.cost_engine.size_estimator.stats_cache = self.mock_stats
+        self.cost_engine = CostEngine(stats_cache=self.mock_stats)
         
         self.parser = ParseEngine()
         mock_schema = {
@@ -91,7 +89,7 @@ class TestCostEngine(unittest.TestCase):
 
     def test_simple_join(self):
         query = "SELECT * FROM employee JOIN department ON employee.dept_id = department.id WHERE employee.dept_id>1;"
-        self.debug_query_tree(query)
+        # self.debug_query_tree(query)
         
         parsed_query = self.parser.parse_query(query)
         cost = self.cost_engine.get_cost(parsed_query.query_tree)
@@ -100,7 +98,7 @@ class TestCostEngine(unittest.TestCase):
 
     def test_join_with_condition(self):
         query = "SELECT employee.id, department.name FROM employee JOIN department ON employee.dept_id = department.id WHERE employee.salary > 50000;"
-        self.debug_query_tree(query)
+        # self.debug_query_tree(query)
         
         parsed_query = self.parser.parse_query(query)
         cost = self.cost_engine.get_cost(parsed_query.query_tree)
@@ -109,7 +107,7 @@ class TestCostEngine(unittest.TestCase):
 
     def test_selection_with_index(self):
         query = "SELECT * FROM employee WHERE id = 1000;"
-        self.debug_query_tree(query)
+        # self.debug_query_tree(query)
         
         parsed_query = self.parser.parse_query(query)
         cost = self.cost_engine.get_cost(parsed_query.query_tree)
