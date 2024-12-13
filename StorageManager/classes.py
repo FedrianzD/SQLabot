@@ -108,16 +108,6 @@ class StorageEngine:
     def get_path_data(self):
         return self.path_data
 
-    def _read_database(self):
-        try:
-            f = open(self.path_data, 'rb')
-        except IOError:
-            fd = os.open(self.path_data, os.O_RDWR | os.O_CREAT)
-            f = os.fdopen(fd, 'rb') 
-        db = pickle.load(f)
-        f.close()
-        return db
-
     def read_block(self, data_retrieval: DataRetrieval) -> List[Row]:
         table_name = data_retrieval.table[0]
 
@@ -222,71 +212,100 @@ class StorageEngine:
 
         return passing
         
-    def get_all_primary_values(self, db, table, keys):
-        return set([tuple([row[key] for key in keys]) for row in db[table]['rows']])
+    def get_all_primary_values(self, table, keys):
+        return set([tuple([row[key] for key in keys]) for row in table['rows']])
 
     def write_block(self, data_write: DataWrite):
-        db = self.get_metadata()
+        #ambil SEMUA value di table
+        block_num = self.metadata[data_write.table]["start_block"]
+        db = self._get_block("data.dat", block_num)
+        while (self._get_next_block("data.dat", block_num) != -1):
+            block_num = self._get_next_block("data.dat", block_num)
+            db2 = self._get_block("data.dat", block_num)
+            if (db2):
+                db.append(db2)
         affected_rows = 0
+        tablecols = [item[0] for item in self.metadata[data_write.table]['columns']]
+        primary_keys = [item[0] for item in self.metadata[data_write.table]['columns'] if item[2] == 'PK']
+        primary_idx = [i for i, item in self.metadata[data_write.table]['columns'] if item[2] == 'PK']
 
-        # cari table yang akan di-write
-        for table in db:
-            if (table == data_write.table.lower()):
-                tablecols = [item[0] for item in db[table]['columns']]
-                primary_keys = [item[0] for item in db[table]['columns'] if item[2] == 'PK']
+        if (data_write.condition is None): # insert
+            newrow = {}
 
-                if (data_write.condition is None): # insert
-                    newrow = {}
-
-                    # proses Primary Key constraint
-                    if (not set(primary_keys).issubset(set(data_write.column))): # Primary Key tidak diisi
-                        print("The primary key has to be set")
-                        return 0
+            # proses Primary Key constraint
+            if (not set(primary_keys).issubset(set(data_write.column))): # Primary Key tidak diisi
+                print("The primary key has to be set")
+                return 0
+    
+            primary_values = self.get_all_primary_values(db, primary_idx)
+            primary_tobe_inserted = [data_write.new_val[data_write.column.index(key)] for key in primary_keys]
+            if (primary_tobe_inserted in primary_values): # duplicate value
+                print("The primary key has to be unique")
+                return 0
             
-                    primary_values = self.get_all_primary_values(db, table, primary_keys)
-                    primary_tobe_inserted = [data_write.new_val[data_write.column.index(key)] for key in primary_keys]
-                    if (primary_tobe_inserted in primary_values): # duplicate value
-                        print("The primary key has to be unique")
-                        return 0
-                    
-                    # formatting data for insert
-                    for i in range (len(tablecols)):
-                        try:
-                            i = data_write.column.index(tablecols[i])
-                            newrow[data_write.column[i]] = data_write.new_val[i]
-                        except:
-                            newrow[tablecols[i]] = self.type_emptyval[db[table]['columns'][i][1][:7]]
-                    rows = self._get_all_table_rows(self.path_data, table)
-                    rows.append(newrow)
-                    self._set_block(self.path_data, db[table]['start_block'], rows)
-                    affected_rows += 1;
-                
-                else: # update
-                    primary_tobe_changed = [item for item in primary_keys if item in data_write.column]
-                    primary_values = self.get_all_primary_values(db, table, primary_keys)
-                    rows = self._get_all_table_rows(self.path_data, table)
-                    for i in range (len(rows)):
-                        try:
-                            if (self.evaluate(data_write.condition, rows[i])):
-                                # proses Primary Key constraint hanya jika ada primary key yang akan diubah
-                                if (primary_tobe_changed):
-                                    new_keys = tuple([data_write.new_val[data_write.column.index(primary_keys[k])] if primary_keys[k] in primary_tobe_changed else primary_values[i][k] for k in range(len(primary_keys))])
-                                    if (new_keys in primary_values):
-                                        print("The primary key has to be unique")
-                                        return 0
-                                    
-                                for j in range(len(data_write.column)):
-                                    if (data_write.column[j] in tablecols):
-                                        rows[i][data_write.column[j]] = data_write.new_val[j]
-                                
-                                affected_rows += 1
-                        except:
-                            print("Wrong operators")
-                            return 0            
-                    self._set_block(self.path_data, db[table]['start_block'], rows)
-            else:
-                pass
+            # formatting data for insert
+            for i in range (len(tablecols)):
+                try:
+                    j = data_write.column.index(tablecols[i])
+                    newrow[i] = data_write.new_val[j]
+                except:
+                    newrow[tablecols[i]] = self.type_emptyval[self.metadata[data_write.table]['columns'][i][1][:7]]
 
+            # Serialize the current block + new item to check size
+            temp_block = self._get_block("data.dat", block_num).append(newrow)
+            serialized_block = pickle.dumps(temp_block)
+            serialized_size = len(serialized_block)
+
+            if serialized_size <= StorageEngine.BLOCK_SIZE:
+                self._set_block("data.dat", block_num, temp_block)
+            else:
+                free_num = self._get_free_block("data.dat")
+                self._allocate_block("data.dat", free_num, block_num)
+                self._set_block("data.dat", free_num, newrow)
+            affected_rows += 1;
+        
+        else: # update
+            newtable = []
+            primary_tobe_changed = [item for item in primary_keys if item in data_write.column]
+            primary_values = self.get_all_primary_values(db, primary_idx)
+            block_num = self.metadata[data_write.table["start_block"]]
+            start_idx = 0
+            for i in range (len(db)):
+                try:
+                    if (self.evaluate(data_write.condition, db[i])):
+                        # proses Primary Key constraint hanya jika ada primary key yang akan diubah
+                        if (primary_tobe_changed):
+                            new_keys = tuple([data_write.new_val[data_write.column.index(primary_keys[k])] if primary_keys[k] in primary_tobe_changed else primary_values[i][k] for k in range(len(primary_keys))])
+                            if (new_keys in primary_values):
+                                print("The primary key has to be unique")
+                                return 0
+                            
+                        newtable[i] = db[i]
+                        for j in range(len(data_write.column)):
+                            if (data_write.column[j] in tablecols):
+                                newtable[i][db[i].index(data_write.column[j])] = data_write.new_val[j]
+                        
+                    # Serialize the current block + new item to check size
+                    temp_block = newtable[start_idx:]
+                    serialized_block = pickle.dumps(temp_block)
+                    serialized_size = len(serialized_block)
+
+                    if serialized_size > StorageEngine.BLOCK_SIZE:
+                        temp_block = newtable[start_idx:i]
+                        self._set_block("data.dat", block_num, temp_block)
+                        free_num = self._get_next_block("data.dat", block_num)
+                        if (free_num == -1):
+                            free_num = self._get_free_block("data.dat")
+                            self._allocate_block("data.dat", free_num, block_num)
+                        block_num = free_num
+                        start_idx = i
+
+                    affected_rows += 1
+                    self._update_index(data_write.table, self.metadata[data_write.table]["column_index"].keys(), block_num, i, db[i], newtable[i])
+                except:
+                    print("Wrong operators")
+                    return 0            
+            self._set_block("data.dat", block_num, pickle.dumps(newtable[start_idx:]))
         return affected_rows
     
     def delete_block(self, data_deletion: DataDeletion) -> int:
@@ -373,48 +392,49 @@ class StorageEngine:
         return
         
     def get_stats(self, table: str):
-        # untuk sekarang, block hanya 1 dan file hanya 1
-        db = self._read_database()
+        # statistics disimpen langsung di dalem metadata
+        if (self.metadata[table + "_stats"]):
+            return self.metadata[table+"_stats"]
 
-        table_data = db[table]
-        rows = table_data['rows']
-        columns = table_data['columns']
-
-        type_sizes = {
+        else:
+            type_sizes = {
             'int': 4,
             'float': 4,
             'char': 1,
             'varchar': lambda n: n
-        }
+            }
+            tabledata = self._get_block(self.metadata[table]["start_block"])
+            n_r = self.metadata[table]["row_count"]
+            b_r = 1
+            cur_block = self.metadata[table]["start_block"]
+            next_block = self._get_next_block("data.dat", self.metadata[table][cur_block])
+            while(next_block != -1):
+                  b_r +=1
+                  cur_block = next_block
 
-        n_r = len(rows)
-        b_r = 1
-        
-        total_length = 0
-        for row in rows:
-            for col, value in zip(columns, row.values()):
-                col_name, col_type, col_info = col
-                if col_type.startswith('varchar'):
-                    max_length = int(col_type.split('(')[1].strip(')'))
-                    total_length += type_sizes['varchar'](len(value) if isinstance(value, str) else max_length)
-                elif col_type in type_sizes:
-                    total_length += type_sizes[col_type]
+            total_length = 0
+            for row in tabledata:
+                for col, value in zip(self.metadata[table]["columns"], row.values()):
+                    col_name, col_type, col_info = col
+                    if col_type.startswith('varchar'):
+                        max_length = int(col_type.split('(')[1].strip(')'))
+                        total_length += type_sizes['varchar'](len(value) if isinstance(value, str) else max_length)
+                    elif col_type in type_sizes:
+                        total_length += type_sizes[col_type]
+            l_r = total_length // n_r
+            f_r = n_r // b_r
+            column_distinct_vals = {column[0]: set() for column in self.metadata[table]["columns"]}
 
-        l_r = total_length // n_r
-        f_r = n_r // b_r
-        
-        column_distinct_vals = {column[0]: set() for column in columns}
+            for row in tabledata:
+                for column in self.metadata[table]["columns"]:
+                    column_name = column[0]
+                    value = row.get(column_name)
+                    if value is not None:
+                        column_distinct_vals[column_name].add(value)
+            V_a_r = {column: len(values) for column, values in column_distinct_vals.items()}
+            self.metadata[table+"_stats"] = Statistic(n_r, b_r, l_r, f_r, V_a_r)
 
-        for row in rows:
-            for column in columns:
-                column_name = column[0]
-                value = row.get(column_name)
-                if value is not None:
-                    column_distinct_vals[column_name].add(value)
-
-        V_a_r = {column: len(values) for column, values in column_distinct_vals.items()}
-
-        return Statistic(n_r, b_r, l_r, f_r, V_a_r)
+            return Statistic(n_r, b_r, l_r, f_r, V_a_r)
 
     def _initialize_file(self, file_name):
         with open(file_name, 'wb') as file:
