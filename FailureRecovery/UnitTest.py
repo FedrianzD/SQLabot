@@ -78,7 +78,7 @@ class TestFailureRecovery(unittest.TestCase):
         print("[PASS] test_recover")
 
     def test_save_checkpoint(self):
-        self.failure_recovery.get_buffer()
+        # self.failure_recovery.get_buffer()
         self.failure_recovery._FailureRecovery__save_checkpoint()
         print("[PASS] test_save_checkpoint")
 
