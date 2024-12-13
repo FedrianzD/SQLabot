@@ -448,6 +448,11 @@ class RuleEngine:
         tree = self.combine_selection_with_join(tree)
         tree = self.push_selection_into_join(tree)
         tree = self.push_join_condition(tree)
+
+        for i in range(len(tree.childs)):
+            tree.childs[i] = self.apply_first_rules(tree.childs[i])
+        
+        return tree
     
     def get_best_cost_rule(self, tree: QueryTree, rule_func) -> QueryTree:
         initial_tree = tree
@@ -464,22 +469,22 @@ class RuleEngine:
         return self.get_best_rule(tree, self.restructure_join)
 
 
-    def apply_rules(self, tree: QueryTree) -> QueryTree:
+    # def apply_rules(self, tree: QueryTree) -> QueryTree:
         
-        # tree = self.combine_selection_with_join(tree)
-        # tree = self.restructure_join(tree)
-        # tree = self.restructure_theta_join(tree)
-        # tree = self.push_selection_into_join(tree)
-        tree = self.push_projection(tree)
-        tree = self.get_best_5_rule(tree)
-        tree = self.get_best_6b_rule(tree)
-        # tambah lagi disini atau diatasya 
+    #     # tree = self.combine_selection_with_join(tree)
+    #     # tree = self.restructure_join(tree)
+    #     # tree = self.restructure_theta_join(tree)
+    #     # tree = self.push_selection_into_join(tree)
+    #     tree = self.push_projection(tree)
+    #     tree = self.get_best_5_rule(tree)
+    #     tree = self.get_best_6b_rule(tree)
+    #     # tambah lagi disini atau diatasya 
 
 
-        for i in range(len(tree.childs)):
-            tree.childs[i] = self.apply_first_rules(tree.childs[i])
+    #     for i in range(len(tree.childs)):
+    #         tree.childs[i] = self.apply_first_rules(tree.childs[i])
 
-        return tree
+    #     return tree
 
     def apply_rules(self, tree: QueryTree) -> QueryTree:
         tree = self.apply_first_rules(tree)
