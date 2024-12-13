@@ -213,7 +213,7 @@ class StorageEngine:
         return passing
         
     def get_all_primary_values(self, table, keys):
-        return set([tuple([row[key] for key in keys]) for row in table['rows']])
+        return set([tuple([row[key] for key in keys]) for row in table])
 
     def write_block(self, data_write: DataWrite):
         #ambil SEMUA value di table
@@ -227,7 +227,7 @@ class StorageEngine:
         affected_rows = 0
         tablecols = [item[0] for item in self.metadata[data_write.table]['columns']]
         primary_keys = [item[0] for item in self.metadata[data_write.table]['columns'] if item[2] == 'PK']
-        primary_idx = [i for i, item in self.metadata[data_write.table]['columns'] if item[2] == 'PK']
+        primary_idx = [i for i, item in enumerate(self.metadata[data_write.table]['columns']) if item[2] == 'PK']
 
         if (data_write.condition is None): # insert
             newrow = {}
@@ -268,7 +268,7 @@ class StorageEngine:
             newtable = []
             primary_tobe_changed = [item for item in primary_keys if item in data_write.column]
             primary_values = self.get_all_primary_values(db, primary_idx)
-            block_num = self.metadata[data_write.table["start_block"]]
+            block_num = self.metadata[data_write.table]["start_block"]
             start_idx = 0
             for i in range (len(db)):
                 try:

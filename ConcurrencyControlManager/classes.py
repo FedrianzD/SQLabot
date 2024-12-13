@@ -43,9 +43,9 @@ class Response:
 class Row:
     primary_key: dict
     data: dict
-    new: any
-    table: str
-    column: str
+    new: Optional[List] = None
+    table: Optional[List] = None
+    column: Optional[List] = None
 
 class Lock:
     def __init__(self):
@@ -211,7 +211,7 @@ class ConcurrencyControlManager:
                             table=object.table,
                             primary_key=object.primary_key,
                             field=object.column,
-                            old_value=object.data[object.column],
+                            old_value=[object.data[key] for key in object.column],
                             new_value=object.new,
                             timestamp=datetime.now(),
                         )

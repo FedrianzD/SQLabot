@@ -19,9 +19,9 @@ class Row:
 class RowWithPrimaryKey:
     primary_key: dict
     data: dict
-    new: Optional[any] = None
-    table: Optional[str] = None
-    column: Optional[str] = None
+    new: Optional[List] = None
+    table: Optional[List] = None
+    column: Optional[List] = None
 @dataclass
 class ExecutionResult:
     def __init__(self, transaction_id, timestamp, message, data, query):
@@ -133,7 +133,6 @@ class QueryProcessor:
             return {}
     def print_tree2(self, node: Optional[QueryTree] = None, level=0):
         dict = self.print_tree(node)
-        print("masuk2")
         print(json.dumps(dict, indent=4))
         # print(dict)
     def condition_node_to_string(self, node: ConditionNode) -> str:
@@ -155,12 +154,11 @@ class QueryProcessor:
                 if isinstance(left_str, str) and isinstance(right_str, str):
                     parsed_conditionLeft = self.parseCondition(left_str)[0]
                     parsed_conditionRight = self.parseCondition(right_str)[0]
-                    print("parsed_conditionLeft")
-                    print(parsed_conditionLeft)
+                    # print(parsed_conditionLeft)
                     dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionLeft["operand"].split(".")[1]),parsed_conditionLeft["operator"], self.convert_value(parsed_conditionLeft["value"])), Condition((parsed_conditionRight["operand"].split(".")[1]), parsed_conditionRight["operator"], self.convert_value(parsed_conditionRight["value"]))])
-                    print(dataRetrive.column)
-                    print(dataRetrive.conditions[0])
-                    print(dataRetrive.table)
+                    # print(dataRetrive.column)
+                    # print(dataRetrive.conditions[0])
+                    # print(dataRetrive.table)
                     rows = storageManager.read_block(dataRetrive)
 
                     return {"rows": rows}
@@ -185,8 +183,8 @@ class QueryProcessor:
                 if isinstance(left_str, str) and isinstance(right_str, str):
                     parsed_conditionLeft = self.parseCondition(left_str)[0]
                     parsed_conditionRight = self.parseCondition(right_str)[0]
-                    print("parsed_conditionLeft")
-                    print(parsed_conditionLeft)
+                    # print("parsed_conditionLeft")
+                    # print(parsed_conditionLeft)
                     dataRetriveLeft = DataRetrieval([table], list(), [Condition((parsed_conditionLeft["operand"].split(".")[1]),parsed_conditionLeft["operator"], self.convert_value(parsed_conditionLeft["value"]))])
                     dataRetriveRight = DataRetrieval([table], list(), [Condition((parsed_conditionRight["operand"].split(".")[1]), parsed_conditionRight["operator"], self.convert_value(parsed_conditionRight["value"]))])
                     rowsLeft = storageManager.read_block(dataRetriveLeft)
@@ -230,7 +228,7 @@ class QueryProcessor:
                     return False
 
                 if left["rows"] == None:
-                    print(left['table'])
+                    # print(left['table'])
                     dataRetrivalleft = DataRetrieval([left['table']], left['columns'], list())
                     rowsleft = storageManager.read_block(dataRetrivalleft)
                     primary_key = storageManager.get_primary_keys(left['table'])
@@ -252,22 +250,30 @@ class QueryProcessor:
                 else:
                     rowsright = right["rows"]
 
-                if node.type == "NESTED-LOOP-JOIN":
-                    if  "=" in node.val:
-                        pattern = r"(\w+\.\w+)\s*=\s*(\w+\.\w+)"
-                        match = re.match(pattern, node.val)
-                        leftAtr = match.group(1)
-                        rightAtr = match.group(2)
-                        res = self.nested_loop_join(rowsleft, rowsright, leftAtr, rightAtr)
+                if node.type == "NESTED-LOOP-JOIN" or node.type == "JOIN":
+                    if isinstance(node.val, ConditionLeaf):
+                        cond = node.val.condition
+                        if  "=" in node.val:
+                            pattern = r"(\w+\.\w+)\s*=\s*(\w+\.\w+)"
+                            match = re.match(pattern, cond)
+                            leftAtr = match.group(1)
+                            rightAtr = match.group(2)
+                            res = self.nested_loop_join(rowsleft, rowsright, leftAtr, rightAtr)
+                        else:
+                            res = self.cartesian(rowsleft, rowsright)
                     else:
-                        res = self.cartesian(rowsleft, rowsright)      
+                        raise ValueError("Invalid condition")
 
                 elif node.type == "HASH-JOIN":
-                    pattern = r"(\w+\.\w+)\s*=\s*(\w+\.\w+)"
-                    match = re.match(pattern, node.val)
-                    leftAtr = match.group(1)
-                    rightAtr = match.group(2)
-                    res = self.hash_join(rowsleft, rowsright, leftAtr, rightAtr)
+                    if isinstance(node.val, ConditionLeaf):
+                        cond = node.val.condition
+                        pattern = r"(\w+\.\w+)\s*=\s*(\w+\.\w+)"
+                        match = re.match(pattern, cond)
+                        leftAtr = match.group(1)
+                        rightAtr = match.group(2)
+                        res = self.hash_join(rowsleft, rowsright, leftAtr, rightAtr)
+                    else:
+                        raise ValueError("Invalid condition")
                 result = {"table": "", "columns": [], "rows": res}
 
                 return result
@@ -301,7 +307,7 @@ class QueryProcessor:
                 if result == False:
                     return False
                 result["columns"].extend(node.val.split(', '))
-                print(result["columns"])
+                # print(result["columns"])
                 # cols = [col.split(".")[1] for col in result['columns']]
                 if result["rows"] == None:
                     data_retrieve = DataRetrieval([result["table"]], list(), list())
@@ -316,8 +322,8 @@ class QueryProcessor:
            
             elif node.type == "UPDATE":
                 result = self.read_tree(ccManager, storageManager, transaction_id, node.childs[0])
-                print(result["columns"])
-                print(result["value"])
+                # print(result["columns"])
+                # print(result["value"])
                 if result == False:
                     return False
                 table_name = node.val
@@ -333,8 +339,13 @@ class QueryProcessor:
                     condition = []
                     for key in primary_key:
                         condition.append(Condition(key, "=", row.data[key]))
-                    datawrite = DataWrite(table_name, [result['columns']], condition, [result['value']]) # pake primary key buat updatenya
+                    datawrite = DataWrite(table_name, result['columns'], condition, result['value']) # pake primary key buat updatenya
                     # rowsUpdated = storageManager.write_block(datawrite)
+                    print("Condition", datawrite.condition[0].operator)
+                    print(datawrite.condition[0].operand)
+                    print(datawrite.condition[0].column)
+                    print(datawrite.new_val)
+                    print(datawrite.table)
                     rowsUpdated += storageManager.write_block(datawrite)
                 return {"rows": Rows(result["rows"], rowsUpdated)}
             
@@ -342,10 +353,14 @@ class QueryProcessor:
                 result = self.read_tree(ccManager, storageManager, transaction_id, node.childs[0])
                 if result == False:
                     return False
-                column, value = map(str.strip, node.val.split("=", 1))
-                column = column.split(".")[1]
-                value = self.convert_value(value)
-                return {"table": result["table"], "value": value, "columns": column, "rows": result["rows"]}
+                colSplit = node.val.split(", ")
+                columns = []
+                values = []
+                for col in colSplit:
+                    column, value = map(str.strip, col.split("=", 1))
+                    columns.append(column.split(".")[1])
+                    values.append(self.convert_value(value))
+                return {"table": result["table"], "value": values, "columns": columns, "rows": result["rows"]}
             
             elif node.type == "LIMIT":
                 print("LIMIT")
@@ -386,7 +401,7 @@ class QueryProcessor:
             transaction_id = ccManager.begin_transaction()
             i = 1
             while "commit" not in query[i]:
-                parsedQuery = queryOptimizer.parse_query(query[i]) # sementara pake parse_query
+                parsedQuery = queryOptimizer.parse_query(query[i] + ";") # sementara pake parse_query
                 parsedQuery.print_tree()
                 if parsedQuery is None:
                     return ExecutionResult(transaction_id, None, "Invalid query", None, query)
