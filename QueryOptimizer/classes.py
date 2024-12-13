@@ -12,7 +12,7 @@ class Optimizer:
         
         self.parse_engine = ParseEngine()
         self.cost_engine = CostEngine(storage_engine=self.storage_engine, stats_cache=self.stats_cache)
-        self.rule_engine = RuleEngine()
+        self.rule_engine = RuleEngine(self.cost_engine)
 
     def optimize_query(self, query: str) -> Optional[QueryTree]:
         try:
@@ -21,7 +21,7 @@ class Optimizer:
                 return None
 
             optimized_tree = self.rule_engine.apply_rules(parsed_query.query_tree)
-            
+            optimized_tree.print_tree()
             return optimized_tree
 
         except Exception as e:

@@ -10,7 +10,6 @@ from .RuleEngine import RuleEngine
 
 class ParseEngine:
     def __init__(self):
-        self.rule_engine = RuleEngine()
         self.query_validator = QueryValidator()
         self.tokens = []
         self.pos = 0
@@ -110,10 +109,7 @@ class ParseEngine:
                 tables = self.get_table_schemas()
                 self.resolve_bare_attributes(tree, tables)
                 self.expand_star(ParsedQuery(query, tree), tables)
-                tree.print_tree()
-                newTree = self.rule_engine.apply_rules(tree)
-                # tree = self.rule_engine.apply_rules(tree)
-                return ParsedQuery(query, newTree)
+                return ParsedQuery(query, tree)
             
     def parse_update_statement(self) -> QueryTree:
         self.expect("UPDATE")

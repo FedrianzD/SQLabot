@@ -16,18 +16,15 @@ from QueryOptimizer.Nodes import NodeType
 class TestOptimizer(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        print("\n" + "="*50)
-        print("STARTING OPTIMIZER TESTS")
-        print("="*50 + "\n")
+        print("\n" + "="*60)
+        print("              STARTING QUERY OPTIMIZER TESTS")
+        print("="*60 + "\n")
 
     def setUp(self):
         # Set up mock statistics
         self.mock_stats = {
             'employee': Statistic(
-                n_r=10000,   # Number of tuples
-                b_r=100,     # Number of blocks
-                l_r=100,     # Record length
-                f_r=100,     # Blocking factor
+                n_r=10000, b_r=100, l_r=100, f_r=100,
                 V_a_r={
                     'id': 10000,     # All IDs unique (key)
                     'dept_id': 10,   # 10 departments
@@ -36,10 +33,7 @@ class TestOptimizer(unittest.TestCase):
                 }
             ),
             'department': Statistic(
-                n_r=10,      # Only 10 departments
-                b_r=1,       # Fits in one block
-                l_r=50,      # Shorter records
-                f_r=10,      # 10 records per block
+                n_r=10, b_r=1, l_r=50, f_r=10,
                 V_a_r={
                     'id': 10,        # Department IDs (key)
                     'budget': 5,     # 5 different budget levels
@@ -48,24 +42,29 @@ class TestOptimizer(unittest.TestCase):
             )
         }
 
-        # Mock schema for ParseEngine
         self.mock_schema = {
-            'employee': {
-                'attributes': ['id', 'name', 'salary', 'dept_id'],
-            },
-            'department': {
-                'attributes': ['id', 'name', 'budget'],
-            }
+            'employee': {'attributes': ['id', 'name', 'salary', 'dept_id']},
+            'department': {'attributes': ['id', 'name', 'budget']}
         }
 
         self.storage_engine = StorageEngine()
         self.optimizer = Optimizer(stats_cache=self.mock_stats)
         self.optimizer.parse_engine.get_table_schemas = lambda: self.mock_schema
 
+    def print_test_header(self, test_name: str, query: str):
+        print("\n" + "="*60)
+        print(f"TEST CASE: {test_name}")
+        print("-"*60)
+        print(f"Input Query:")
+        print(f"  {query}")
+        print("\nOptimization Results:")
+        print("-"*60)
+
     def test_1_simple_select_query(self):
-        print("\n" + "="*20 + " TEST CASE 1: Simple SELECT " + "="*20)
+        test_name = "TC 1 Simple SELECT with WHERE"
         query = "SELECT * FROM employee WHERE salary > 50000;"
-        print(f"Query: {query}")
+        
+        self.print_test_header(test_name, query)
         optimized_tree = self.optimizer.optimize_query(query)
         
         self.assertIsInstance(optimized_tree, QueryTree)
@@ -74,9 +73,10 @@ class TestOptimizer(unittest.TestCase):
         self.assertIsNotNone(select_node)
 
     def test_2_projection_query(self):
-        print("\n" + "="*20 + " TEST CASE 2: Column Projection " + "="*20)
+        test_name = "TC 2 Column Projection"
         query = "SELECT id, name, salary FROM employee;"
-        print(f"Query: {query}")
+        
+        self.print_test_header(test_name, query)
         optimized_tree = self.optimizer.optimize_query(query)
         
         self.assertIsInstance(optimized_tree, QueryTree)
@@ -84,9 +84,10 @@ class TestOptimizer(unittest.TestCase):
         self.assertEqual(optimized_tree.val, "id, name, salary")
 
     def test_3_basic_join_query(self):
-        print("\n" + "="*20 + " TEST CASE 3: Basic JOIN " + "="*20)
+        test_name = "TC 3 Basic JOIN Operation"
         query = "SELECT employee.id, department.name FROM employee JOIN department ON employee.dept_id = department.id;"
-        print(f"Query: {query}")
+        
+        self.print_test_header(test_name, query)
         optimized_tree = self.optimizer.optimize_query(query)
         
         self.assertIsInstance(optimized_tree, QueryTree)
@@ -95,9 +96,10 @@ class TestOptimizer(unittest.TestCase):
         self.assertEqual(len(join_node.childs), 2)
 
     def test_4_select_with_join(self):
-        print("\n" + "="*20 + " TEST CASE 4: JOIN with WHERE " + "="*20)
+        test_name = "TC 4 JOIN with WHERE Clause"
         query = "SELECT employee.id, department.name FROM employee JOIN department ON employee.dept_id = department.id WHERE employee.salary > 50000;"
-        print(f"Query: {query}")
+        
+        self.print_test_header(test_name, query)
         optimized_tree = self.optimizer.optimize_query(query)
         
         self.assertIsInstance(optimized_tree, QueryTree)
@@ -119,9 +121,9 @@ class TestOptimizer(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        print("\n" + "="*50)
-        print("ALL OPTIMIZER TESTS COMPLETED")
-        print("="*50 + "\n")
+        print("\n" + "="*60)
+        print("              ALL OPTIMIZER TESTS COMPLETED")
+        print("="*60 + "\n")
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
