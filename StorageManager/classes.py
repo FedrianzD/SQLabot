@@ -609,9 +609,13 @@ class StorageEngine:
         return result
     
     def _update_index(self, table_name: str, column_name: str, block_num: int, row_idx: int, old_value, new_value):
+        self._delete_index(table_name, column_name, block_num, row_idx, old_value)
+        self._insert_index(table_name, column_name, block_num, row_idx, new_value)
+
+    def _delete_index(self, table_name: str, column_name: str, block_num: int, row_idx: int, value):
         file_name = self.__get_index_file_name(table_name, column_name)
 
-        old_bucket = self._hash(old_value)
+        old_bucket = self._hash(value)
         next_block = old_bucket + 1
 
         while next_block != -1:
@@ -626,11 +630,9 @@ class StorageEngine:
 
                     self._set_block(file_name, current_block, rows)
 
-                    self._insert_index(table_name, column_name, block_num, row_idx, new_value)
-
                     return
                 
-            next_block = self._get_next_block(file_name, current_block)
+            next_block = self._get_next_block(file_name, current_block)        
 
     def _hash(self, key):
         key_str = str(key)
