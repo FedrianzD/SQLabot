@@ -1,16 +1,23 @@
 # Ini buat file testing nya anak CC Manager (KOMPONEN LAIN JANGAN PAKE)
-from QueryProcessor.classes import *
+# from QueryProcessor.classes import *
 # from QueryOptimizer.classes import *
-from StorageManager.classes import *
+# from StorageManager.classes import *
 from ConcurrencyControlManager.classes import *
 import threading
 import time
 import random
 
 
+@dataclass
+class Rows:
+    def __init__(self, data, rows_count):
+        self.data = data
+        self.rows_count = rows_count
+
+
 class SQLabot:
     def __init__(self):
-        self.queryProcessor = QueryProcessor()
+        # self.queryProcessor = QueryProcessor()
         # self.queryOptimizer = OptimizationEngine()
         self.concurrencyControlManager = ConcurrencyControlManager()
         self.threads = []  # Shared list of threads
@@ -53,43 +60,138 @@ class SQLabot:
 
 if __name__ == "__main__":
     rowss = [
-        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows(
+            [
+                Row(id=1, data={"name": "John Doe"}),
+                Row(id=2, data={"name": "Jane Doe"}),
+            ],
+            2,
+        ),
         Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
-        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
-        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows(
+            [Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2
+        ),
+        Rows(
+            [
+                Row(id=1, data={"name": "John Doe"}),
+                Row(id=2, data={"name": "Jane Doe"}),
+            ],
+            2,
+        ),
         Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
-        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
-        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows(
+            [Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2
+        ),
+        Rows(
+            [
+                Row(id=1, data={"name": "John Doe"}),
+                Row(id=2, data={"name": "Jane Doe"}),
+            ],
+            2,
+        ),
         Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
-        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
-        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows(
+            [Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2
+        ),
+        Rows(
+            [
+                Row(id=1, data={"name": "John Doe"}),
+                Row(id=2, data={"name": "Jane Doe"}),
+            ],
+            2,
+        ),
         Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
-        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
-        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows(
+            [Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2
+        ),
+        Rows(
+            [
+                Row(id=1, data={"name": "John Doe"}),
+                Row(id=2, data={"name": "Jane Doe"}),
+            ],
+            2,
+        ),
         Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
-        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
-        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows(
+            [Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2
+        ),
+        Rows(
+            [
+                Row(id=1, data={"name": "John Doe"}),
+                Row(id=2, data={"name": "Jane Doe"}),
+            ],
+            2,
+        ),
         Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
-        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
-        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows(
+            [Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2
+        ),
+        Rows(
+            [
+                Row(id=1, data={"name": "John Doe"}),
+                Row(id=2, data={"name": "Jane Doe"}),
+            ],
+            2,
+        ),
         Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
-        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
-        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows(
+            [Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2
+        ),
+        Rows(
+            [
+                Row(id=1, data={"name": "John Doe"}),
+                Row(id=2, data={"name": "Jane Doe"}),
+            ],
+            2,
+        ),
         Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
-        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
-        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows(
+            [Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2
+        ),
+        Rows(
+            [
+                Row(id=1, data={"name": "John Doe"}),
+                Row(id=2, data={"name": "Jane Doe"}),
+            ],
+            2,
+        ),
         Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
-        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
-        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows(
+            [Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2
+        ),
+        Rows(
+            [
+                Row(id=1, data={"name": "John Doe"}),
+                Row(id=2, data={"name": "Jane Doe"}),
+            ],
+            2,
+        ),
         Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
-        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
-        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows(
+            [Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2
+        ),
+        Rows(
+            [
+                Row(id=1, data={"name": "John Doe"}),
+                Row(id=2, data={"name": "Jane Doe"}),
+            ],
+            2,
+        ),
         Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
-        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
-        Rows([Row(id=1, data={"name": "John Doe"}), Row(id=2, data={"name": "Jane Doe"})], 2),
+        Rows(
+            [Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2
+        ),
+        Rows(
+            [
+                Row(id=1, data={"name": "John Doe"}),
+                Row(id=2, data={"name": "Jane Doe"}),
+            ],
+            2,
+        ),
         Rows([Row(id=1, data={"name": "Alice"}), Row(id=2, data={"name": "Bob"})], 2),
-        Rows([Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2),
-        
+        Rows(
+            [Row(id=5, data={"name": "Charlie"}), Row(id=6, data={"name": "David"})], 2
+        ),
     ]
 
     # Iterate all rows concurrently
