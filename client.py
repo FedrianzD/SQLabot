@@ -2,24 +2,44 @@ import socket
 
 def format_response(response):
     try:
-        print(response)
-        rows = eval(response)['data']
-        if isinstance(rows, list) and len(rows) > 0 and isinstance(rows[0], dict):
-            headers = rows[0].keys()
-            values = [list(row.values()) for row in rows]
+        status = eval(response)['status']
+        if status == "error":
+            return eval(response)['message']
+        
+        data = eval(response)['data']  
+        if not isinstance(data, list):
+            return "Invalid response format."
 
-            column_widths = [max(len(str(header)), *(len(str(row[i])) for row in values)) for i, header in enumerate(headers)]
+        tables = [] 
+        for rows in data:
+            if isinstance(rows, list) and len(rows) > 0 and isinstance(rows[0], dict):
+                headers = rows[0].keys()
+                values = [list(row.values()) for row in rows]
+            
+                column_widths = [
+                    max(len(str(header)), *(len(str(row[i])) for row in values))
+                    for i, header in enumerate(headers)
+                ]
+            
+                table = []
+                header_row = " | ".join(
+                    f"{str(header).ljust(column_widths[i])}" for i, header in enumerate(headers)
+                )
+                table.append(header_row)
+                table.append("-+-".join("-" * width for width in column_widths))
+                for row in values:
+                    data_row = " | ".join(
+                        f"{str(cell).ljust(column_widths[i])}" for i, cell in enumerate(row)
+                    )
+                    table.append(data_row)
 
-            table = []
-            header_row = " | ".join(f"{str(header).ljust(column_widths[i])}" for i, header in enumerate(headers))
-            table.append(header_row)
-            table.append("-+-".join("-" * width for width in column_widths))
-            for row in values:
-                data_row = " | ".join(f"{str(cell).ljust(column_widths[i])}" for i, cell in enumerate(row))
-                table.append(data_row)
-            return "\n".join(table)
-        else:
-            return "Invalid response format or empty result."
+                tables.append("\n".join(table)) 
+
+            else:
+                tables.append("Invalid response format or empty result.")
+        
+        return "\n\n".join(tables) 
+
     except Exception as e:
         return f"Error formatting response: {e}"
 
@@ -32,6 +52,14 @@ def main():
 
     while True:
         query = input("SQLAbot=# ")
+        if query.lower().startswith("begin transaction;"):
+            commit = False
+
+            while not commit:
+                query += input()
+
+                if query.lower().endswith("commit;"):
+                    commit = True
         if query.lower() == 'exit':
             print("Exiting client...")
             break

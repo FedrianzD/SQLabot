@@ -294,7 +294,7 @@ class QueryProcessor:
                 if node.type == "NESTED-LOOP-JOIN" or node.type == "JOIN":
                     if isinstance(node.val, ConditionLeaf):
                         cond = node.val.condition
-                        if  "=" in node.val:
+                        if  "=" in cond:
                             pattern = r"(\w+\.\w+)\s*=\s*(\w+\.\w+)"
                             match = re.match(pattern, cond)
                             leftAtr = match.group(1)
