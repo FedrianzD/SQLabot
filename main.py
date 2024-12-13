@@ -7,9 +7,10 @@ class SQLabot:
     def __init__(self):
         self.queryProcessor = QueryProcessor()
         self.queryOptimizer = ParseEngine()
+        storageEngine = StorageEngine()
+        self.storageManager = storageEngine
+        self.failureRecovery = FailureRecovery(storage_manager_engine=storageEngine)
         self.concurrencyControlManager = ConcurrencyControlManager(self.failureRecovery)
-        self.storageManager = StorageEngine()
-        self.failureRecovery = FailureRecovery(storage_manager_engine=self.storageManager)
 
     def run(self):
         query = input("Enter query: ")
