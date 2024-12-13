@@ -123,7 +123,7 @@ class TestCostEngine(unittest.TestCase):
             "Index Equality": self.cost_engine.cost_calculator.calculate_selection_cost(
                 SelectionType.PRIMARY_KEY_EQUALITY, stats, IndexType.TREE),
             "Index Range": self.cost_engine.cost_calculator.calculate_selection_cost(
-                SelectionType.PRIMARY_RANGE, stats, IndexType.TREE)
+                SelectionType.PRIMARY_RANGE, stats, IndexType.TREE),
         }
         
         print("\nSelection Costs:")

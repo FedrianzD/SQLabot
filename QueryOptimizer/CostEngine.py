@@ -74,7 +74,7 @@ class CostEngine:
             has_index = self._has_index(node)
             is_key = self._is_key_attribute(self._extract_attribute_from_condition(condition), child_stats)
             selection_type = self._determine_selection_type(condition, has_index, is_key)
-            # print(f"\nSelected selection type: {selection_type}")
+            print(f"\nSelected selection type: {selection_type}")
             return self.cost_calculator.calculate_selection_cost(
                 selection_type=selection_type,
                 stats=child_stats,
@@ -91,7 +91,7 @@ class CostEngine:
                 has_index = self._has_index_for_condition(condition_str)
                 is_key = self._is_key_attribute(self._extract_attribute_from_condition(condition_str), stats)
                 selection_type = self._determine_selection_type(condition_str, has_index, is_key)
-                # print(f"\nSelected selection type: {selection_type}")
+                print(f"\nSelected selection type: {selection_type}")
                 
                 cost = self.cost_calculator.calculate_selection_cost(
                     selection_type=selection_type,
@@ -307,7 +307,7 @@ class CostEngine:
                 costs.append((JoinMethod.INDEXED_NESTED_LOOP, inl_cost))
             
             best_method, best_cost = min(costs, key=lambda x: x[1])
-            # print(f"\nSelected join method: {best_method} with cost {best_cost}")
+            print(f"\nSelected join method: {best_method} with cost {best_cost}")
             return best_method
 
         except Exception as e:

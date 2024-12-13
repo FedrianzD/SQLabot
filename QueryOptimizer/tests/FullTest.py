@@ -66,6 +66,7 @@ class TestOptimizer(unittest.TestCase):
         
         self.print_test_header(test_name, query)
         optimized_tree = self.optimizer.optimize_query(query)
+        optimized_tree = optimized_tree.query_tree
         
         self.assertIsInstance(optimized_tree, QueryTree)
         self.assertEqual(optimized_tree.type, NodeType.PROJECT.value)
@@ -78,6 +79,8 @@ class TestOptimizer(unittest.TestCase):
         
         self.print_test_header(test_name, query)
         optimized_tree = self.optimizer.optimize_query(query)
+        optimized_tree = optimized_tree.query_tree
+
         
         self.assertIsInstance(optimized_tree, QueryTree)
         self.assertEqual(optimized_tree.type, NodeType.PROJECT.value)
@@ -89,6 +92,8 @@ class TestOptimizer(unittest.TestCase):
         
         self.print_test_header(test_name, query)
         optimized_tree = self.optimizer.optimize_query(query)
+        optimized_tree = optimized_tree.query_tree
+
         
         self.assertIsInstance(optimized_tree, QueryTree)
         join_node = self._find_node_of_type(optimized_tree, NodeType.JOIN.value)
@@ -101,6 +106,7 @@ class TestOptimizer(unittest.TestCase):
         
         self.print_test_header(test_name, query)
         optimized_tree = self.optimizer.optimize_query(query)
+        optimized_tree = optimized_tree.query_tree
         
         self.assertIsInstance(optimized_tree, QueryTree)
         join_node = self._find_node_of_type(optimized_tree, NodeType.JOIN.value)

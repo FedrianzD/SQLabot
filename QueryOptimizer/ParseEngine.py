@@ -11,7 +11,6 @@ from StorageManager.classes import StorageEngine
 
 class ParseEngine:
     def __init__(self):
-        self.rule_engine = RuleEngine()
         self.storage_engine = StorageEngine()
         self.query_validator = QueryValidator()
         self.tokens = []
@@ -112,8 +111,7 @@ class ParseEngine:
                 tables = self.get_table_schemas()
                 self.resolve_bare_attributes(tree, tables)
                 self.expand_star(ParsedQuery(query, tree), tables)
-                new_tree = self.rule_engine.apply_rules(tree)
-                return ParsedQuery(query, new_tree)
+                return ParsedQuery(query, tree)
             
     def parse_update_statement(self) -> QueryTree:
         self.expect("UPDATE")
