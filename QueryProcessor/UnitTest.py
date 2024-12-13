@@ -242,5 +242,22 @@ class TestQueryProcessor(unittest.TestCase):
             self.assertEqual(len(datas.data.data), 2)
         print("Test execute query with limit passed")
 
+    def test_execute_query_with_order_by(self):
+        query_optimizer = ParseEngine()
+        storage_manager = StorageEngine()
+        failure_recovery = FailureRecovery()
+        concurency_manager = ConcurrencyControlManager(failure_recovery)
+        query = "SELECT * FROM course ORDER BY course_id DESC;"
+        id = 100
+        exe_result = self.query_processor.execute_query(query, query_optimizer, concurency_manager, storage_manager)
+        for datas in exe_result:
+            self.assertIsInstance(datas, ExecutionResult)
+            for data in datas.data.data:
+                self.assertTrue(data['course_id'] <= id)
+                id = data['course_id']
+        print("Test execute query with order by passed")
+
+    
+
 if __name__ == '__main__':
     unittest.main()
