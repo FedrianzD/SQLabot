@@ -3,7 +3,7 @@ from enum import Enum
 import os
 from StorageManager.classes import StorageEngine, DataWrite, Condition
 import pickle
-from typing import List, Optional, Dict
+from typing import List, Optional, Dict, Any
 from datetime import datetime
 import time
 from threading import Lock, Thread, Event
@@ -109,10 +109,10 @@ class LogEntry:
     transaction_id: int
     action: ActionEnum
     table: Optional[str] = None
-    primary_key: Optional[Dict[str, any]] = None
-    field: Optional[List[any]] = None
-    old_value: Optional[List[any]] = None
-    new_value: Optional[List[any]] = None
+    primary_key: Optional[Dict[str, Any]] = None
+    field: Optional[List[Any]] = None
+    old_value: Optional[List[Any]] = None
+    new_value: Optional[List[Any]] = None
     timestamp: Optional[datetime] = None
     checkpoint: bool = False
 
@@ -120,7 +120,7 @@ class LogEntry:
 @dataclass
 class Block:
     key: str
-    block: any
+    block: Any
     last_used: time
     is_updated: bool
 
@@ -462,14 +462,14 @@ class FailureRecovery:
 
     ### BUFFER-RELATED FUNCTIONS
     ## PREVIOUS VERSION
-    # def get_buffer(self) -> any:
+    # def get_buffer(self) -> Any:
     #     if len(self.buffer) >= self.__max_buffer_size:
     #         self.__save_checkpoint()
     #     return self.buffer
 
-    def put_in_buffer(self, key: str, block: any) -> None:
+    def put_in_buffer(self, key: str, block: Any, updated=False) -> None:
         with self.__buffer_lock:
-            new_block = Block(key, block, time.time(), False)
+            new_block = Block(key, block, time.time(), updated)
             # check if there's buffer with the same key
             prev = self.__buffer_linked_list.remove(key)
             if prev is None:
@@ -491,15 +491,18 @@ class FailureRecovery:
             self.__buffer_linked_list.insert_last(Node(key))
             self.__buffer_map[key] = new_block
 
-    def get_from_buffer(self, key):
+    def get_from_buffer(self, key) -> Any:
         with self.__buffer_lock:
             if key not in self.__buffer_map:
                 return None
+            prev = self.__buffer_linked_list.remove(key)
+            self.__buffer_linked_list.insert_last(prev)
+            self.__buffer_map[key].last_used = time.time()
             return self.__buffer_map[key].block
 
     ## PREVIOUS VERSION
-    # def put_in_buffer(self, key: str, block: any) -> None:
-    #     new_block = Block(key, block, time.time(), False)
+    # def put_in_buffer(self, key: str, block: Any, updated=False) -> None:
+    #     new_block = Block(key, block, time.time(), updated)
 
     #     for i, existing_block in enumerate(self.buffer):
     #         if existing_block.key == key:
