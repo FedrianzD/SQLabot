@@ -87,16 +87,6 @@ class StorageEngine:
     def get_path_data(self):
         return self.path_data
 
-    def _read_database(self):
-        try:
-            f = open(self.path_data, 'rb')
-        except IOError:
-            fd = os.open(self.path_data, os.O_RDWR | os.O_CREAT)
-            f = os.fdopen(fd, 'rb') 
-        db = pickle.load(f)
-        f.close()
-        return db
-
     def read_block(self, data_retrieval: DataRetrieval) -> List[Row]:
         # rows = [db[table]['rows'] for table in data_retrieval.table][0]
         # rows = self._load_table(data_retrieval.table[0])
@@ -331,48 +321,43 @@ class StorageEngine:
         return
         
     def get_stats(self, table: str):
-        # untuk sekarang, block hanya 1 dan file hanya 1
-        db = self._read_database()
+        # statistics disimpen langsung di dalem metadata
+        if (self.metadata[table + "_stats"]):
+            return self.metadata[table+"_stats"]
 
-        table_data = db[table]
-        rows = table_data['rows']
-        columns = table_data['columns']
-
-        type_sizes = {
+        else:
+            type_sizes = {
             'int': 4,
             'float': 4,
             'char': 1,
             'varchar': lambda n: n
-        }
+            }
+            tabledata = self._get_block(self.metadata[table]["start_block"])
+            n_r = len[self.metadata[tabledata]]
+            b_r = 1 #INI GIMANA NGECEKNYA
+            total_length = 0
+            for row in tabledata:
+                for col, value in zip(self.metadata[table]["columns"], row.values()):
+                    col_name, col_type, col_info = col
+                    if col_type.startswith('varchar'):
+                        max_length = int(col_type.split('(')[1].strip(')'))
+                        total_length += type_sizes['varchar'](len(value) if isinstance(value, str) else max_length)
+                    elif col_type in type_sizes:
+                        total_length += type_sizes[col_type]
+            l_r = total_length // n_r
+            f_r = n_r // b_r
+            column_distinct_vals = {column[0]: set() for column in self.metadata[table]["columns"]}
 
-        n_r = len(rows)
-        b_r = 1
-        
-        total_length = 0
-        for row in rows:
-            for col, value in zip(columns, row.values()):
-                col_name, col_type, col_info = col
-                if col_type.startswith('varchar'):
-                    max_length = int(col_type.split('(')[1].strip(')'))
-                    total_length += type_sizes['varchar'](len(value) if isinstance(value, str) else max_length)
-                elif col_type in type_sizes:
-                    total_length += type_sizes[col_type]
+            for row in tabledata:
+                for column in self.metadata[table]["columns"]:
+                    column_name = column[0]
+                    value = row.get(column_name)
+                    if value is not None:
+                        column_distinct_vals[column_name].add(value)
+            V_a_r = {column: len(values) for column, values in column_distinct_vals.items()}
+            self.metadata[table+"_stats"] = Statistic(n_r, b_r, l_r, f_r, V_a_r)
 
-        l_r = total_length // n_r
-        f_r = n_r // b_r
-        
-        column_distinct_vals = {column[0]: set() for column in columns}
-
-        for row in rows:
-            for column in columns:
-                column_name = column[0]
-                value = row.get(column_name)
-                if value is not None:
-                    column_distinct_vals[column_name].add(value)
-
-        V_a_r = {column: len(values) for column, values in column_distinct_vals.items()}
-
-        return Statistic(n_r, b_r, l_r, f_r, V_a_r)
+            return Statistic(n_r, b_r, l_r, f_r, V_a_r)
 
     def _initialize_file(self, file_name):
         with open(file_name, 'wb') as file:
