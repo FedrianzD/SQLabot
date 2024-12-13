@@ -4,7 +4,6 @@ import pickle
 import hashlib
 from typing import List, Dict, Union, TypeVar, Generic
 # import FailureRecovery
-import json
 
 T = TypeVar('T')
 
@@ -53,9 +52,21 @@ class Row:
         self.data = data        
 
 class DataDeletion:
-    def __init__(self, table: List[str], conditions: List[Condition]):
+    """
+    Kelas data deletion berfungsi untuk menyimpan informasi untuk proses delete
+    """
+    def __init__(self, table: str, conditions: List[Condition]):
         self.table = table
         self.conditions = conditions
+    
+    def _get_table_name(self)->str:
+        """Mendapatkan nama tabel"""
+        return self.table
+    
+    def _get_conditions(self)->str:
+        """Mendapatkan list of conditions"""
+        return self.conditions
+    
 
 class Statistic:
     def __init__(self, n_r: int, b_r: int, l_r: int, f_r: int, V_a_r: Dict[str, int]):
@@ -133,12 +144,13 @@ class StorageEngine:
         else:
             rows = self._get_all_table_rows(self.path_data, table_name)
 
-        res = []
+        columns_idx_map = self._column_interpreter(table_name)
 
+        res = []
         for row in rows:
             if self._evaluate(table_name, remaining_conditions, row):
                 if len(data_retrieval.column) > 0:
-                    col_indices = [self.__get_column_index(table_name, col) for col in data_retrieval.column]
+                    col_indices = [columns_idx_map[col] for col in data_retrieval.column]
                     row_dict = {col: row[idx] for col, idx in zip(data_retrieval.column, col_indices)}
                 else:
                     column_names = [col[0] for col in self.metadata[table_name]['columns']]
@@ -147,7 +159,7 @@ class StorageEngine:
                 res.append(Row(row_dict))
 
         return res
-
+    
     # def _save_buffer(self, failure: FailureRecovery):
     #     for table_name, rows in failure.buffer.items():
     #         if (table_name != "metadata" and table_name != "index"):
@@ -179,17 +191,16 @@ class StorageEngine:
             elif (cond.operator == '<='):
                 passing = passing and (row[cond.column] <= cond.operand)
         return passing
-
-    def __get_column_index(self, table_name, column_name):
-        for i, column in enumerate(self.metadata[table_name]['columns']):
-            if column[0] == column_name:
-                return i
     
     def _evaluate(self, table_name: str, conditions: List[Condition], row: tuple) -> bool:
+        """
+        Evaluate akan mengevaluasi kondisi pada row apakah memenuhi list of condition yang diminta
+        """
+        columns_idx_map = self._column_interpreter(table_name)
         passing = True
         for cond in conditions:
             # Get the index of the column in the row
-            col_idx = self.__get_column_index(table_name, cond.column)
+            col_idx = columns_idx_map[cond.column]
 
             value = row[col_idx]
             if cond.operator == '=':
@@ -278,21 +289,34 @@ class StorageEngine:
 
         return affected_rows
     
-    def delete_block(self, table_name: str, conditions: List[Condition]):
+    def delete_block(self, data_deletion: DataDeletion) -> int:
+        """
+        Proses menghapus data record yang memenuhi kondisi pada conditions
+        """
+        table_name = data_deletion._get_table_name()
+        current_block = self.metadata[table_name]["start_block"]
+        deleted_count = 0
+        while(True):
+            rows = self._get_block(self.path_data, current_block)
+            fullfilled_conditions = [index for index, row in enumerate(rows) if self._evaluate(table_name, data_deletion._get_conditions(), row)]
+            for i in fullfilled_conditions:
+                deleted_count+=1
+                rows[i] = rows[len(rows)-1]
+                rows.pop()
+            
+            self._set_block(self.path_data, current_block, rows)
+            
+            next_block = self._get_next_block(self.path_data, current_block)
+            if(next_block == -1):
+                break
+        
+        if("column_index" in self.metadata[table_name]):
+            for col_index in self.metadata[table_name]["column_index"]:
+                self.set_index(table_name, col_index, "hash")
+            
 
 
-        rows = self._get_all_table_rows(self.path_data, table_name)
-        columns = self.column_interpreter(table_name)
-        updated_rows = []
-
-        for row in rows:
-            if not self.evaluate(conditions, row):
-                updated_rows.append(row)
-
-        start_block = self.metadata[table_name]["start_block"]
-        self._set_block(self.path_data, start_block, updated_rows)
-
-        return len(rows) - len(updated_rows)
+        return deleted_count
 
 
     def set_index(self, table: str, column_name: str, index_type: str = "hash"):
@@ -488,8 +512,11 @@ class StorageEngine:
             return int.from_bytes(allocation_block[current_number_block:current_number_block+4], byteorder='little')
         return -1
 
-    def column_interpreter(self, table_name):
-        columns = {el[0]:index for el,index in self.metadata[table_name]["columns"]}
+    def _column_interpreter(self, table_name: str) -> Dict[str, int]:
+        """
+        Untuk mendapatkan map yang berisi, keys: column dan value: indeks kolom
+        """
+        columns = {el[0]:index for(index,el) in enumerate (self.metadata[table_name]["columns"])}
         return columns
 
     def _get_all_table_rows(self, file_name: str, table_name: str):
@@ -605,6 +632,8 @@ class StorageEngine:
             block_rows = self._get_block(self.path_data, block_num)
             for row_idx in row_indices:
                 results.append(block_rows[row_idx])
+
+        return results
 
 
     def _search_index(self, table_name: str, column_name: str, value):

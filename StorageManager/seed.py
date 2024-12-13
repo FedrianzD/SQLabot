@@ -1,11 +1,9 @@
-from classes import StorageEngine
+from classes import StorageEngine, DataRetrieval
 import pickle
 import json
 
 # Constants
-BLOCK_SIZE = 4096
-ALLOCATION_TABLE_SIZE = 1024
-FILE_PATH = "data.dat"
+FILE_PATH = "StorageManager/data.dat"
 
 metadata = {
     'student': {
@@ -14,9 +12,6 @@ metadata = {
             ['fullname', 'varchar(50)', 'none'], 
             ['gpa', 'float', 'none']
         ],
-        'column_index': {
-            'student_id': 'hash'
-        },
         'start_block': None
     },
     'course': {
@@ -83,6 +78,7 @@ def main():
 
     # Write updated metadata to block 1
     serialized_metadata = pickle.dumps(metadata)
+    print(metadata)
     SE._write_block(FILE_PATH, 1, serialized_metadata)
 
     print("\nReading and printing data from blocks:")
