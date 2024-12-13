@@ -85,7 +85,8 @@ class TestStorageManager(unittest.TestCase):
         self.file_path = "StorageManager/data.dat"
         self.engine =  StorageEngine(self.file_path)
 
-    def test_seed(self):
+    def test_1_seed(self):
+        """Seeding proccess..."""
         if os.path.exists(self.file_path):
             print(f"File '{self.file_path}' ditemukan.")
             with open(self.file_path, 'wb') as file:
@@ -128,11 +129,13 @@ class TestStorageManager(unittest.TestCase):
             else:
                 print(f"Table '{table_name}' does not have a start block.")        
 
-    def test_write_block(self):
+    def test_2_write_block(self):
+        """write block proccess..."""
         dw = DataWrite('course', ['course_id', 'year', 'coursename', 'description'], None, [16, 2024, 'Test4', 'loremipsumdolotsitamer'])
         self.assertEqual(self.engine.write_block(dw),1)
 
-    def test_read_block(self):
+    def test_3_read_block(self):
+        """read block proccess..."""
         # dr = DataRetrieval(['course'], ['course_id', 'coursename', 'year'],[Condition("year", "<", 2021), Condition("course_id", ">", 0)])
         dr = DataRetrieval(['course'], ['course_id', 'coursename', 'year'],[])
         db = self.engine.read_block(dr)
@@ -140,11 +143,13 @@ class TestStorageManager(unittest.TestCase):
         for index, el in enumerate (db):
             json_output = json.dumps(el.data, indent=4)
             res += (json_output)
+            print(res)
             if(index!=len(db)-1):
                 res += "\n"
         self.assertEqual(res, tc1)
 
-    def test_delete_block(self):
+    def test_4_delete_block(self):
+        """delete block proccess..."""
         dd = DataDeletion('course', [Condition("year", "<", 2021)])
         self.assertEqual(self.engine.delete_block(dd), 1)
         dv = DataRetrieval(['course'], ['course_id', 'coursename', 'year'],[])
@@ -158,9 +163,9 @@ class TestStorageManager(unittest.TestCase):
         self.assertEqual(res, tc2)
         
 
-    def test_set_index(self):
+    def test_5_set_index(self):
         ...
-    def test_get_stats(self):
+    def test_6_get_stats(self):
         ...
 
 if __name__ == "__main__":
