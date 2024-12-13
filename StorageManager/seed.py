@@ -35,7 +35,7 @@ metadata = {
         ],
         'start_block': None ,
         'row_count': 7
-    }
+    },
 }
 
 data = {

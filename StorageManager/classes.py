@@ -91,6 +91,9 @@ class StorageEngine:
     def __init__(self, path_data: str = "data.dat"):
         self.path_data = path_data
         self.metadata = self._get_block(self.path_data, 1)
+        self.get_stats("student")
+        self.get_stats("course")
+        self.get_stats("attends")
 
     def get_metadata(self):
         return self.metadata
@@ -164,23 +167,6 @@ class StorageEngine:
     #     self._write_block('data.dat', 1, serialized_metadata)
 
     #     print("Database written to disk") # for testing purposes
-
-    def evaluate(self, conditions: List[Condition], row: dict):
-        passing = True
-        for cond in conditions:
-            if (cond.operator == '='):
-                passing = passing and (row[cond.column] == cond.operand)
-            elif (cond.operator == '<>'):
-                passing = passing and (row[cond.column] != cond.operand)
-            elif (cond.operator == '>'):
-                passing = passing and (row[cond.column] > cond.operand)
-            elif (cond.operator == '>='):
-                passing = passing and (row[cond.column] >= cond.operand)
-            elif (cond.operator == '<'):
-                passing = passing and (row[cond.column] < cond.operand)
-            elif (cond.operator == '<='):
-                passing = passing and (row[cond.column] <= cond.operand)
-        return passing
     
     def _evaluate(self, table_name: str, conditions: List[Condition], row: tuple) -> bool:
         """
@@ -213,22 +199,22 @@ class StorageEngine:
         return passing
         
     def get_all_primary_values(self, table, keys):
-        return set([tuple([row[key] for key in keys]) for row in table['rows']])
+        return set([tuple([row[key] for key in keys]) for row in table])
 
     def write_block(self, data_write: DataWrite):
         #ambil SEMUA value di table
         block_num = self.metadata[data_write.table]["start_block"]
-        db = self._get_block("data.dat", block_num)
-        while (self._get_next_block("data.dat", block_num) != -1):
-            block_num = self._get_next_block("data.dat", block_num)
-            db2 = self._get_block("data.dat", block_num)
+        db = self._get_block("StorageManager/data.dat", block_num)
+        while (self._get_next_block("StorageManager/data.dat", block_num) != -1):
+            block_num = self._get_next_block("StorageManager/data.dat", block_num)
+            db2 = self._get_block("StorageManager/data.dat", block_num)
             if (db2):
                 db.append(db2)
         affected_rows = 0
         tablecols = [item[0] for item in self.metadata[data_write.table]['columns']]
         primary_keys = [item[0] for item in self.metadata[data_write.table]['columns'] if item[2] == 'PK']
-        primary_idx = [i for i, item in self.metadata[data_write.table]['columns'] if item[2] == 'PK']
-
+        primary_idx = [i for i, item in enumerate(self.metadata[data_write.table]['columns']) if item[2] == 'PK']
+        new_blocks = 0
         if (data_write.condition is None): # insert
             newrow = {}
 
@@ -252,27 +238,31 @@ class StorageEngine:
                     newrow[tablecols[i]] = self.type_emptyval[self.metadata[data_write.table]['columns'][i][1][:7]]
 
             # Serialize the current block + new item to check size
-            temp_block = self._get_block("data.dat", block_num).append(newrow)
+            temp_block = self._get_block("StorageManager/data.dat", block_num).append(newrow)
             serialized_block = pickle.dumps(temp_block)
             serialized_size = len(serialized_block)
 
             if serialized_size <= StorageEngine.BLOCK_SIZE:
-                self._set_block("data.dat", block_num, temp_block)
+                self._set_block("StorageManager/data.dat", block_num, temp_block)
             else:
                 free_num = self._get_free_block("data.dat")
-                self._allocate_block("data.dat", free_num, block_num)
-                self._set_block("data.dat", free_num, newrow)
+                self._allocate_block("StorageManager/data.dat", free_num, block_num)
+                self._set_block("StorageManager/data.dat", free_num, newrow)
+                new_blocks += 1
             affected_rows += 1;
+            self._update_stats(data_write.table, 1, new_blocks)
         
         else: # update
-            newtable = []
+            newtable = [tuple() for i in range (len(db))]
             primary_tobe_changed = [item for item in primary_keys if item in data_write.column]
             primary_values = self.get_all_primary_values(db, primary_idx)
-            block_num = self.metadata[data_write.table["start_block"]]
+            block_num = self.metadata[data_write.table]["start_block"]
             start_idx = 0
+            new_blocks = 0
             for i in range (len(db)):
                 try:
-                    if (self.evaluate(data_write.condition, db[i])):
+                    newtable[i] = db[i]
+                    if (self._evaluate(data_write.table, data_write.condition, db[i])):
                         # proses Primary Key constraint hanya jika ada primary key yang akan diubah
                         if (primary_tobe_changed):
                             new_keys = tuple([data_write.new_val[data_write.column.index(primary_keys[k])] if primary_keys[k] in primary_tobe_changed else primary_values[i][k] for k in range(len(primary_keys))])
@@ -280,10 +270,13 @@ class StorageEngine:
                                 print("The primary key has to be unique")
                                 return 0
                             
-                        newtable[i] = db[i]
                         for j in range(len(data_write.column)):
                             if (data_write.column[j] in tablecols):
-                                newtable[i][db[i].index(data_write.column[j])] = data_write.new_val[j]
+                                new_tuple = list(newtable[i])
+                                new_tuple[tablecols.index(data_write.column[j])] = data_write.new_val[j]
+                                newtable[i] = tuple(new_tuple)
+                        
+                        affected_rows += 1
                         
                     # Serialize the current block + new item to check size
                     temp_block = newtable[start_idx:]
@@ -292,20 +285,22 @@ class StorageEngine:
 
                     if serialized_size > StorageEngine.BLOCK_SIZE:
                         temp_block = newtable[start_idx:i]
-                        self._set_block("data.dat", block_num, temp_block)
-                        free_num = self._get_next_block("data.dat", block_num)
+                        self._set_block("StorageManager/data.dat", block_num, temp_block)
+                        free_num = self._get_next_block("StorageManager/data.dat", block_num)
                         if (free_num == -1):
-                            free_num = self._get_free_block("data.dat")
-                            self._allocate_block("data.dat", free_num, block_num)
+                            free_num = self._get_free_block("StorageManager/data.dat")
+                            self._allocate_block("StorageManager/data.dat", free_num, block_num)
                         block_num = free_num
                         start_idx = i
+                        new_blocks += 1
 
-                    affected_rows += 1
-                    self._update_index(data_write.table, self.metadata[data_write.table]["column_index"].keys(), block_num, i, db[i], newtable[i])
+                    if ("column_index" in self.metadata[data_write.table].keys()):
+                        self._update_index(data_write.table, self.metadata[data_write.table]["column_index"].keys(), block_num, i, db[i], newtable[i])
                 except:
                     print("Wrong operators")
-                    return 0            
-            self._set_block("data.dat", block_num, pickle.dumps(newtable[start_idx:]))
+                    return 0           
+            self._set_block("StorageManager/data.dat", block_num, newtable[start_idx:])
+            self._update_stats(data_write.table, 0, new_blocks)
         return affected_rows
     
     def delete_block(self, data_deletion: DataDeletion) -> int:
@@ -393,7 +388,7 @@ class StorageEngine:
         
     def get_stats(self, table: str):
         # statistics disimpen langsung di dalem metadata
-        if (self.metadata[table + "_stats"]):
+        if ((table + "_stats") in self.metadata.keys()):
             return self.metadata[table+"_stats"]
 
         else:
@@ -403,18 +398,18 @@ class StorageEngine:
             'char': 1,
             'varchar': lambda n: n
             }
-            tabledata = self._get_block(self.metadata[table]["start_block"])
+            tabledata = self._get_block("StorageManager\data.dat", self.metadata[table]["start_block"])
             n_r = self.metadata[table]["row_count"]
             b_r = 1
             cur_block = self.metadata[table]["start_block"]
-            next_block = self._get_next_block("data.dat", self.metadata[table][cur_block])
+            next_block = self._get_next_block("StorageManager\data.dat", cur_block)
             while(next_block != -1):
                   b_r +=1
                   cur_block = next_block
 
             total_length = 0
             for row in tabledata:
-                for col, value in zip(self.metadata[table]["columns"], row.values()):
+                for col, value in zip(self.metadata[table]["columns"], row):
                     col_name, col_type, col_info = col
                     if col_type.startswith('varchar'):
                         max_length = int(col_type.split('(')[1].strip(')'))
@@ -426,15 +421,40 @@ class StorageEngine:
             column_distinct_vals = {column[0]: set() for column in self.metadata[table]["columns"]}
 
             for row in tabledata:
-                for column in self.metadata[table]["columns"]:
+                for i, column in enumerate(self.metadata[table]["columns"]):
                     column_name = column[0]
-                    value = row.get(column_name)
+                    value = row[i]
                     if value is not None:
                         column_distinct_vals[column_name].add(value)
             V_a_r = {column: len(values) for column, values in column_distinct_vals.items()}
             self.metadata[table+"_stats"] = Statistic(n_r, b_r, l_r, f_r, V_a_r)
 
             return Statistic(n_r, b_r, l_r, f_r, V_a_r)
+
+    def _update_stats(self, table: str, added_rows: int, added_blocks: int):
+        type_sizes = {
+            'int': 4,
+            'float': 4,
+            'char': 1,
+            'varchar': lambda n: n
+        }
+        self.metadata[table]["row_count"] += added_rows
+        tabledata = self._get_block("StorageManager\data.dat", self.metadata[table]["start_block"])
+        n_r = self.metadata[table]["row_count"]
+        old_b_r = self.metadata[table +"_stats"].b_r
+        b_r = old_b_r + added_blocks
+        total_length = 0
+        for row in tabledata:
+            for col, value in zip(self.metadata[table]["columns"], row):
+                col_name, col_type, col_info = col
+                if col_type.startswith('varchar'):
+                    max_length = int(col_type.split('(')[1].strip(')'))
+                    total_length += type_sizes['varchar'](len(value) if isinstance(value, str) else max_length)
+                elif col_type in type_sizes:
+                    total_length += type_sizes[col_type]
+        l_r = total_length // n_r
+        f_r = n_r // b_r
+
 
     def _initialize_file(self, file_name):
         with open(file_name, 'wb') as file:

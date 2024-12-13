@@ -11,7 +11,11 @@ metadata = {
             ['fullname', 'varchar(50)', 'none'], 
             ['gpa', 'float', 'none']
         ],
-        'start_block': None
+        'column_index': {
+            'student_id': 'hash'
+        },
+        'start_block': None,
+        'row_count': 3
     },
     'course': {
         'columns': [
@@ -20,14 +24,16 @@ metadata = {
             ['coursename', 'varchar(50)', 'none'], 
             ['description', 'varchar(500)', 'none']
         ],
-        'start_block': None
+        'start_block': None,
+        'row_count': 3
     },
     'attends': {
         'columns': [
             ['student_id', 'int', 'PK'], 
             ['course_id', 'int', 'PK']
         ],
-        'start_block': None 
+        'start_block': None ,
+        'row_count': 7
     }
 }
 
@@ -109,7 +115,7 @@ class TestStorageManager(unittest.TestCase):
             self.engine._write_block(self.file_path, block_num, serialized_table)
             
             metadata[table_name]['start_block'] = block_num
-            print(f"Table '{table_name}' written to block {start_block}.")
+            print(f"Table '{table_name}' written to block {metadata[table_name]['start_block']}.")
 
         # Write updated metadata to block 1
         serialized_metadata = pickle.dumps(metadata)
@@ -131,8 +137,13 @@ class TestStorageManager(unittest.TestCase):
 
     def test_2_write_block(self):
         """write block proccess..."""
-        dw = DataWrite('course', ['course_id', 'year', 'coursename', 'description'], None, [16, 2024, 'Test4', 'loremipsumdolotsitamer'])
-        self.assertEqual(self.engine.write_block(dw),1)
+        cond = Condition("course_id", "=", 3)
+        dw = DataWrite('course', ['course_id', 'year', 'coursename', 'description'], [cond], [16, 2024, 'Test4', 'loremipsumdolotsitamer'])
+        a_rows = self.engine.write_block(dw)
+        serialized_data = self.engine._read_block(self.file_path, 3)
+        deserialized_data = pickle.loads(serialized_data)
+        print(deserialized_data)
+        self.assertEqual(a_rows,1)
 
     def test_3_read_block(self):
         """read block proccess..."""
