@@ -8,32 +8,27 @@ def main():
     # dw = DataWrite('course', ['course_id', 'year', 'coursename', 'description'], None, [16, 2024, 'Test4', 'loremipsumdolotsitamer'])
     # SE.write_block(dw)
 
-    # test delete
-    # dv = DataRetrieval(['student'], [],[])
-    # db = SE.read_block(dv)
-    # for el in db:
-    #     json_output = json.dumps(el.data, indent=4)
-    #     print(json_output)
-
-    # conditions = [Condition('student_id', '=', 1)]
-    # data_deletion = DataDeletion(['student'], conditions)
-        
-    # affected_rows = SE.delete_block(data_deletion)
-
     # read
-    dv = DataRetrieval(['course'], ['coursename', 'year'],[Condition("course_id", ">", 2)])
+    # dv = DataRetrieval(['course'], ['course_id', 'coursename', 'year'],[Condition("year", "<", 2021), Condition("course_id", ">", 0)])
+    dv = DataRetrieval(['course'], ['course_id', 'coursename', 'year'],[])
     db = SE.read_block(dv)
-    # dv = DataRetrieval(['course'], [],[])
-    # db = SE.read_block(dv)
-    # print(db)
-
-    # db = SE.set_index("test", "gim", "hash")
+    print("Before delete")
     for el in db:
         json_output = json.dumps(el.data, indent=4)
         print(json_output)
 
-    # print("affected row:")
-    # print(affected_rows)
+    # delete
+    dd = DataDeletion('course', [Condition("year", "<", 2021)])
+    SE.delete_block(dd)
+
+    # read
+    print("After delete")
+    dv = DataRetrieval(['course'], ['course_id', 'coursename', 'year'],[])
+    db = SE.read_block(dv)
+    for el in db:
+        json_output = json.dumps(el.data, indent=4)
+        print(json_output)
+
 
 if __name__ == "__main__":
     main()

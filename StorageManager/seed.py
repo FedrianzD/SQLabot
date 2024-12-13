@@ -5,7 +5,7 @@ import json
 # Constants
 BLOCK_SIZE = 4096
 ALLOCATION_TABLE_SIZE = 1024
-FILE_PATH = "data.dat"
+FILE_PATH = "StorageManager/data.dat"
 
 metadata = {
     'student': {
@@ -80,6 +80,7 @@ def main():
 
     # Write updated metadata to block 1
     serialized_metadata = pickle.dumps(metadata)
+    print(metadata)
     SE._write_block(FILE_PATH, 1, serialized_metadata)
 
     print("\nReading and printing data from blocks:")
