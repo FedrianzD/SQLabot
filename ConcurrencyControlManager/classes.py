@@ -68,7 +68,7 @@ class ConcurrencyControlManager:
         self.global_timestamps: Dict[int, ItemTimestamp] = {}  # Store per item timestamps
         self.timestamp_counter = 0  # timestamp
         self.transaction_counter = 0  # transaction counter
-        self.concurrency_control = "timestamp-based"  # mechanism yang dipilih (bonus)
+        self.concurrency_control = "lock-based"  # mechanism yang dipilih (bonus)
         self.versions: List[Version] = (
             []
         )  # List of versions for multi-version timestamp ordering

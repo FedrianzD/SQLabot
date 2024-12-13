@@ -1,145 +1,193 @@
-import time, threading
-from classes import ConcurrencyControlManager, Row, Action
+# Ini buat file testing nya anak CC Manager (KOMPONEN LAIN JANGAN PAKE)
+import sys
+import os
 
-class Rows:
-    def __init__(self, data, actions):
-        self.data = data
-        self.actions = actions
+# Add the parent directory to sys.path
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+
+from QueryProcessor.classes import *
+from StorageManager.classes import *
+from ConcurrencyControlManager.classes import *
+import threading
+import time
+
 
 class SQLabot:
     def __init__(self):
+        self.queryProcessor = QueryProcessor()
+        # self.queryOptimizer = OptimizationEngine()
         self.concurrencyControlManager = ConcurrencyControlManager()
+        self.threads = []  # Shared list of threads
+        self.finished = 0
 
-    def run_rows(self, rows):
+    def run_rows(self, rows: Rows, actions):
         transaction_id = self.concurrencyControlManager.begin_transaction()
-        for row, action in zip(rows.data, rows.actions):
-            action_enum = Action.READ if action == 'R' else Action.WRITE
-            response = self.concurrencyControlManager.validate_object(row, transaction_id, action=action_enum)
-            print("Transaction ID: ", transaction_id)
-            print(response)
+        for i, row in enumerate(rows.data):
+            action = actions[i]  # Use the action from the provided actions list
+            print(
+                f"Transaction ID: {transaction_id}, Row ID: {row.id}, Action: {action}"
+            )
+            response = self.concurrencyControlManager.validate_object(
+                row, transaction_id, Action[action]
+            )
+
             time.sleep(1)
 
-        self.concurrencyControlManager.end_transaction(transaction_id)
+            if not response.allowed:
+                print(
+                    f"Transaction {transaction_id} denied access to row {row.id} for {action}"
+                )
+                # Restart transaction in a new thread
+                new_transaction_thread = threading.Thread(
+                    target=self.run_rows, args=(Rows([row], 1), [action])
+                )
+                self.threads.append(new_transaction_thread)
+                new_transaction_thread.start()
+                return  # Exit the current transaction
+
+        if response.allowed:
+            print(f"Transaction {transaction_id} completed successfully")
+            with self.concurrencyControlManager.lock:
+                if transaction_id in self.concurrencyControlManager.transactions:
+                    self.concurrencyControlManager.end_transaction(transaction_id)
+            self.finished += 1
+
 
 if __name__ == "__main__":
-    rows1 = Rows(
-        data=[
-            Row(id=1, data={"name": "B"}), 
-            Row(id=5, data={"name": "A"})
-        ],
-        actions=['R', 'W']
-    )
+    # # Test case 1 ==> Berhasil, serial T1 diikuti T2
+    # rowss = [
+    #     Rows(
+    #         [
+    #             Row(id=1, data={"name": "A"}),
+    #             Row(id=2, data={"name": "B"}),
+    #             Row(id=2, data={"name": "B"}),
+    #         ],
+    #         3,
+    #     ),
+    #     Rows(
+    #         [
+    #             Row(id=1, data={"name": "A"}),
+    #             Row(id=2, data={"name": "B"}),
+    #             Row(id=1, data={"name": "A"}),
+    #         ],
+    #         3,
+    #     ),
+    # ]
 
-    rows2 = Rows(
-        data=[
-            Row(id=2, data={"name": "B"}), 
-            Row(id=4, data={"name": "B"}), 
-            Row(id=6, data={"name": "A"}), 
-            Row(id=7, data={"name": "A"})
-        ],
-        actions=['R', 'W', 'R', 'W']
-    )
+    # actionss = [
+    #     ["READ", "READ", "WRITE"],
+    #     ["READ", "READ", "WRITE"],
+    # ]
 
-    # Test Case 1
-    # rows1 = Rows(
-    # data=[
-    #     Row(id=1, data={"name": "ItemA"}),  # T1: Read(ItemA)
-    #     Row(id=2, data={"name": "ItemB"}),  # T1: Write(ItemB)
-    # ],
-    # actions=['R', 'W']
-    # )
+    # # Test case 2 ==> Gagal, Rollback T2 dan T3
+    # rowss = [
+    #     Rows(
+    #         [
+    #             Row(id=3, data={"name": "Y"}),
+    #             Row(id=2, data={"name": "X"}),
+    #         ],
+    #         2,
+    #     ),
+    #     Rows(
+    #         [
+    #             Row(id=3, data={"name": "Y"}),
+    #             Row(id=4, data={"name": "Z"}),
+    #         ],
+    #         2,
+    #     ),
+    #     Rows(
+    #         [
+    #             Row(id=3, data={"name": "Y"}),
+    #             Row(id=4, data={"name": "Z"}),
+    #             Row(id=1, data={"name": "W"}),
+    #         ],
+    #         3,
+    #     ),
+    #     Rows(
+    #         [
+    #             Row(id=1, data={"name": "W"}),
+    #         ],
+    #         1,
+    #     ),
+    #     Rows(
+    #         [
+    #             Row(id=2, data={"name": "X"}),
+    #             Row(id=4, data={"name": "Z"}),
+    #             Row(id=3, data={"name": "Y"}),
+    #             Row(id=4, data={"name": "Z"}),
+    #         ],
+    #         4,
+    #     ),
+    # ]
 
-    # rows2 = Rows(
-    #     data=[
-    #         Row(id=2, data={"name": "ItemB"}),  # T2: Read(ItemB)
-    #         Row(id=1, data={"name": "ItemA"}),  # T2: Write(ItemA)
-    #     ],
-    #     actions=['R', 'W']
-    # )
+    # actionss = [
+    #     ["READ", "READ"],
+    #     ["READ", "READ"],
+    #     ["WRITE", "WRITE", "WRITE"],
+    #     ["READ"],
+    #     ["READ", "READ", "WRITE", "WRITE"],
+    # ]
 
-    # rows3 = Rows(
-    #     data=[
-    #         Row(id=3, data={"name": "ItemC"}),  # T3: Write(ItemC)
-    #         Row(id=1, data={"name": "ItemA"}),  # T3: Write(ItemA)
-    #     ],
-    #     actions=['W', 'W']
-    # )
+    # Test case 3 ==> Deadlock
+    rowss = [
+        Rows(
+            [
+                Row(id=2, data={"name": "B"}),
+                Row(id=2, data={"name": "B"}),
+                Row(id=1, data={"name": "A"}),
 
-    # rows4 = Rows(
-    #     data=[
-    #         Row(id=4, data={"name": "ItemD"}),  # T4: Read(ItemD)
-    #         Row(id=3, data={"name": "ItemC"}),  # T4: Read(ItemC)
-    #     ],
-    #     actions=['R', 'R']
-    # )
+            ],
+            3,
+        ),
+        Rows(
+            [
+                Row(id=1, data={"name": "A"}),
+                Row(id=2, data={"name": "B"}),
+            ],
+            2,
+        ),
+    ]
 
+    actionss = [
+        ["READ", "WRITE", "WRITE"],
+        ["READ", "READ"],
+    ]
 
-    # Test Case 2
-    # rows1 = Rows(
-    #     data=[
-    #         Row(id=1, data={"name": "Q"}), 
-    #         Row(id=3, data={"name": "Q"})
-    #     ],
-    #     actions=['R', 'W']
-    # )
+    # # Test case 4 ==> Berhasil kalo pake timestamp-based
+    # rowss = [
+    #     Rows(
+    #         [
+    #             Row(id=2, data={"name": "B"}),
+    #             Row(id=1, data={"name": "A"}),
+    #         ],
+    #         2,
+    #     ),
+    #     Rows(
+    #         [
+    #             Row(id=2, data={"name": "B"}),
+    #             Row(id=2, data={"name": "B"}),
+    #             Row(id=1, data={"name": "A"}),
+    #             Row(id=1, data={"name": "A"}),
+    #         ],
+    #         4,
+    #     ),
+    # ]
 
-    # rows2 = Rows(
-    #     data=[
-    #         Row(id=2, data={"name": "Q"})
-    #     ],
-    #     actions=['W']
-    # )
+    # actionss = [
+    #     ["READ", "READ"],
+    #     ["READ", "WRITE", "READ", "WRITE"],
+    # ]
 
-    # rows1 = Rows(
-    #     data=[
-    #         Row(id=3, data={"name": "Y"}),  # T1 read(Y)
-    #         Row(id=9, data={"name": "X"})   # T1 read(X)
-    #     ],
-    #     actions=['R', 'R']
-    # )
-
-    # rows2 = Rows(
-    #     data=[
-    #         Row(id=2, data={"name": "Y"}),  # T2 read(Y)
-    #         Row(id=7, data={"name": "Z"})   # T2 abort
-    #     ],
-    #     actions=['R', 'R']  # A represents abort
-    # )
-
-    # rows3 = Rows(
-    #     data=[
-    #         Row(id=4, data={"name": "Y"}),  # T3 write(Y)
-    #         Row(id=5, data={"name": "Z"}),   # T3 write(Z)
-    #         Row(id=11, data={"name": "W"})  # T4 write(X)
-    #     ],
-    #     actions=['W', 'W', 'W']
-    # )
-
-    # rows4 = Rows(
-    #     data=[
-    #         Row(id=10, data={"name": "W"})
-    #     ],
-    #     actions=['R']
-    # )
-
-    # rows5 = Rows(
-    #     data=[
-    #         Row(id=1, data={"name": "X"}),  # T5 read(X)
-    #         Row(id=6, data={"name": "Z"}), # T5 write(W)
-    #         Row(id=13, data={"name": "Y"}),  # T5 write(Z)
-    #         Row(id=14, data={"name": "Z"})  # T5 write(Z)
-    #     ],
-    #     actions=['R', 'R', 'W', 'W']
-    # )
-
-
-    # Instantiate SQLabot and run transactions
+    # Iterate over all rows concurrently with their corresponding actions
     sqlabot = SQLabot()
-    threads = []
-    for rows in [rows1, rows2]:
-        thread = threading.Thread(target=sqlabot.run_rows, args=(rows,))
-        threads.append(thread)
+    for rows, actions in zip(rowss, actionss):  # Pair rows with their actions
+        thread = threading.Thread(target=sqlabot.run_rows, args=(rows, actions))
+        sqlabot.threads.append(thread)
         thread.start()
 
-    for thread in threads:
+    # Wait for all threads to finish
+    for thread in sqlabot.threads:
         thread.join()
+
+    print("finished: ", sqlabot.finished)
+    print("expected: ", len(rowss))
