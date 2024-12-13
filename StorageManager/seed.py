@@ -3,8 +3,6 @@ import pickle
 import json
 
 # Constants
-BLOCK_SIZE = 4096
-ALLOCATION_TABLE_SIZE = 1024
 FILE_PATH = "StorageManager/data.dat"
 
 metadata = {
@@ -14,7 +12,11 @@ metadata = {
             ['fullname', 'varchar(50)', 'none'], 
             ['gpa', 'float', 'none']
         ],
-        'start_block': None
+        'column_index': {
+            'student_id': 'hash'
+        },
+        'start_block': None,
+        'row_count': 3
     },
     'course': {
         'columns': [
@@ -23,14 +25,16 @@ metadata = {
             ['coursename', 'varchar(50)', 'none'], 
             ['description', 'varchar(500)', 'none']
         ],
-        'start_block': None
+        'start_block': None,
+        'row_count': 3
     },
     'attends': {
         'columns': [
             ['student_id', 'int', 'PK'], 
             ['course_id', 'int', 'PK']
         ],
-        'start_block': None 
+        'start_block': None ,
+        'row_count': 7
     }
 }
 
@@ -76,7 +80,7 @@ def main():
         SE._write_block(FILE_PATH, block_num, serialized_table)
         
         metadata[table_name]['start_block'] = block_num
-        print(f"Table '{table_name}' written to block {start_block}.")
+        print(f"Table '{table_name}' written to block {metadata[table_name]['start_block']}.")
 
     # Write updated metadata to block 1
     serialized_metadata = pickle.dumps(metadata)

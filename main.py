@@ -13,11 +13,21 @@ class SQLabot:
 
     def run(self):
         query = input("Enter query: ")
+        if query.lower().startswith("begin transaction;"):
+            commit = False
+
+            while not commit:
+                query += input()
+
+                if query.lower().endswith("commit;"):
+                    commit = True
+    
         result = self.queryProcessor.execute_query(query, self.queryOptimizer, self.concurrencyControlManager, self.storageManager)
         return result
     
 if __name__ == "__main__":
     sqlabot = SQLabot()
     result = sqlabot.run()
-    for data in result.data.data:
-        print(data)
+    for data in result:
+        for data in data.data.data:
+            print(data)
