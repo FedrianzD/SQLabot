@@ -220,7 +220,7 @@ class TestQueryProcessor(unittest.TestCase):
         storage_manager = StorageEngine()
         failure_recovery = FailureRecovery()
         concurency_manager = ConcurrencyControlManager(failure_recovery)
-        query = "SELECT * FROM course WHERE course.course_id = 1;"
+        query = "SELECT * FROM course WHERE course.course_id > 1;"
         exe_result = self.query_processor.execute_query(query, query_optimizer, concurency_manager, storage_manager)
         for datas in exe_result:
             self.assertIsInstance(datas, ExecutionResult)
@@ -228,6 +228,7 @@ class TestQueryProcessor(unittest.TestCase):
                 self.assertTrue('course_id' in data)
                 self.assertTrue('year' in data)
                 self.assertTrue('coursename' in data)
+                self.assertTrue(data['course_id'] > 1)
         print("Test execute query with condition passed")
 
     def test_execute_query_with_limit(self):
@@ -240,6 +241,11 @@ class TestQueryProcessor(unittest.TestCase):
         for datas in exe_result:
             self.assertIsInstance(datas, ExecutionResult)
             self.assertEqual(len(datas.data.data), 2)
+        query = "SELECT * FROM course LIMIT 3;"
+        exe_result = self.query_processor.execute_query(query, query_optimizer, concurency_manager, storage_manager)
+        for datas in exe_result:
+            self.assertIsInstance(datas, ExecutionResult)
+            self.assertEqual(len(datas.data.data), 3)
         print("Test execute query with limit passed")
 
     def test_execute_query_with_order_by(self):
@@ -271,4 +277,10 @@ class TestQueryProcessor(unittest.TestCase):
     
 
 if __name__ == '__main__':
+    # Run the tests one function at a time
+    # test = TestQueryProcessor()
+    # test.setUp()
+    # test.test_parse_condition_with_schema_fields()
+
+    # Run all the tests
     unittest.main()
