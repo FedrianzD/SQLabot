@@ -49,10 +49,15 @@ class SQLabot:
 
             if not response.allowed:
                 print(
-                    f"Transaction {transaction_id} denied access to row {row.id} for {action.name}"
+                    f"Transaction {transaction_id} denied access to row {row.primary_key} for {action}"
                 )
+                # Restart transaction in a new thread
                 new_transaction_thread = threading.Thread(
-                    target=self.run_rows, args=(Rows([row], 1),)
+                    target=self.run_rows,
+                    args=(
+                        Rows([row], 1),
+                        action,
+                    ),
                 )
                 self.threads.append(new_transaction_thread)
                 new_transaction_thread.start()
@@ -133,11 +138,3 @@ if __name__ == "__main__":
 
     for thread in threads:
         thread.join()
-
-    # for rows in [rows1, rows2]:
-    #     thread = threading.Thread(target=sqlabot.run_rows, args=(rows,))
-    #     threads.append(thread)
-    #     thread.start()
-
-    # for thread in threads:
-    #     thread.join()
