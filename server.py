@@ -12,9 +12,9 @@ class SQLabot:
     def __init__(self):
         self.queryProcessor = QueryProcessor()
         self.queryOptimizer = ParseEngine()
-        self.failureRecovery = FailureRecovery()
-        self.concurrencyControlManager = ConcurrencyControlManager(self.failureRecovery)
         self.storageManager = StorageEngine()
+        self.failureRecovery = FailureRecovery(storage_manager_engine=self.storageManager)
+        self.concurrencyControlManager = ConcurrencyControlManager(self.failureRecovery)
 
     def run(self, query, result_queue):
         """Process the query using the query processor and store the result in the queue."""

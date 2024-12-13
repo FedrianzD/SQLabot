@@ -1,5 +1,6 @@
 from enum import Enum
 from typing import Union, Dict, List, Optional
+from FailureRecovery.classes import *
 from dataclasses import dataclass
 from datetime import datetime
 import threading
@@ -97,7 +98,7 @@ class Version:
 
 
 class ConcurrencyControlManager:
-    def __init__(self, failureRecoveryManager):
+    def __init__(self, failureRecoveryManager: FailureRecovery):
         self.transactions: List[Transaction] = {}  # catet setiap transaksi yang ada
         self.locks: Dict[int, Lock] = (
             {}
@@ -262,7 +263,7 @@ class ConcurrencyControlManager:
                             field=object.column,
                             old_value=[object.data[key] for key in object.column],
                             new_value=object.new,
-                            timestamp=datetime.now(),
+                            timestamp=None,
                         )
                         self.failureRecoveryManager.write_log(log_entry)
                         return Response(allowed=True, transaction_id=transaction_id)
