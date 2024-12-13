@@ -9,9 +9,7 @@ class RuleEngine:
     def __init__(self):
         self.cost_engine = CostEngine()
 
-
     # Selection operations are commutative
-
     def swap_selection(self, tree: QueryTree) -> QueryTree:
         if (tree.type != NodeType.SELECT.value or 
             not tree.childs or 
@@ -455,19 +453,6 @@ class RuleEngine:
         
         return tree
     
-    def get_best_cost_rule(self, tree: QueryTree, rule_func) -> QueryTree:
-        initial_tree = tree
-        optimized_tree = rule_func(tree)
-
-        if self.calculate_cost(optimized_tree) < self.calculate_cost(initial_tree):
-            return optimized_tree
-        return initial_tree
-
-    def get_best_5_rule(self, tree: QueryTree) -> QueryTree:
-        return self.get_best_rule(tree, self.swap_join)
-
-    def get_best_6b_rule(self, tree: QueryTree) -> QueryTree:
-        return self.get_best_rule(tree, self.restructure_join)
 
 
     # def apply_rules(self, tree: QueryTree) -> QueryTree:
@@ -488,10 +473,54 @@ class RuleEngine:
     #     return tree
 
     def apply_rules(self, tree: QueryTree) -> QueryTree:
-        tree = self.apply_first_rules(tree)
-        tree = self.push_projection(tree)
+        if not tree:
+            return tree
 
+        tree = self.apply_selection_rules(tree)
         
+        tree = self.apply_join_rules(tree)
+        
+        tree = self.apply_projection_rules(tree)
+
+        for i in range(len(tree.childs)):
+            tree.childs[i] = self.apply_rules(tree.childs[i])
+
         return tree
 
+    def apply_selection_rules(self, tree: QueryTree) -> QueryTree:
+        if not tree:
+            return tree
 
+        tree = self.push_selection_into_join(tree)
+        
+        tree = self.push_join_condition(tree)
+        
+        tree = self.combine_selection_with_join(tree)
+
+        return tree
+
+    def apply_join_rules(self, tree: QueryTree) -> QueryTree:
+        if not tree:
+            return tree
+
+        
+        tree = self.restructure_theta_join(tree)
+        
+        # Rule 5 and 6b
+        if tree.type == NodeType.JOIN.value:
+            swapped_tree = self.swap_join(tree)
+            if self.cost_engine.get_cost(swapped_tree) < self.cost_engine.get_cost(tree):
+                tree = swapped_tree
+            new_tree = self.restructure_join(tree)
+            if self.cost_engine.get_cost(new_tree) < self.cost_engine.get_cost(tree):
+                tree = new_tree
+
+        return tree
+
+    def apply_projection_rules(self, tree: QueryTree) -> QueryTree:
+        if not tree:
+            return tree
+
+        tree = self.push_projection(tree)
+
+        return tree
