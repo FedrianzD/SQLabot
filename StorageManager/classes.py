@@ -191,7 +191,8 @@ class StorageEngine:
         for cond in conditions:
             # Get the index of the column in the row
             col_idx = columns_idx_map[cond.column]
-
+            if(self.metadata[table_name]["columns"][col_idx][1]=="int"):
+                cond.operand = int(cond.operand)
             value = row[col_idx]
             if cond.operator == '=':
                 passing = passing and (value == cond.operand)

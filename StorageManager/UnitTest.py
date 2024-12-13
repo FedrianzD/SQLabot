@@ -132,7 +132,7 @@ class TestStorageManager(unittest.TestCase):
     def test_2_write_block(self):
         """write block proccess..."""
         dw = DataWrite('course', ['course_id', 'year', 'coursename', 'description'], None, [16, 2024, 'Test4', 'loremipsumdolotsitamer'])
-        self.assertEqual(self.engine.write_block(dw),1)
+        self.assertEqual(self.engine.write_block(dw),1, "Gagal menulis data")
 
     def test_3_read_block(self):
         """read block proccess..."""
