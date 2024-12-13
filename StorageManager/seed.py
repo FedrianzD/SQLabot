@@ -1,4 +1,4 @@
-from classes import StorageEngine
+from classes import StorageEngine, DataRetrieval
 import pickle
 import json
 
@@ -14,9 +14,6 @@ metadata = {
             ['fullname', 'varchar(50)', 'none'], 
             ['gpa', 'float', 'none']
         ],
-        'column_index': {
-            'student_id': 'hash'
-        },
         'start_block': None
     },
     'course': {
