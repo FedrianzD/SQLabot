@@ -6,9 +6,11 @@ from ParsedQuery import ParsedQuery
 from enum import Enum
 from Nodes import NodeType, ConditionNode, ConditionLeaf, ConditionOperator
 from QueryValidator import *
+from RuleEngine import RuleEngine
 
 class ParseEngine:
     def __init__(self):
+        self.rule_engine = RuleEngine()
         self.query_validator = QueryValidator()
         self.tokens = []
         self.pos = 0
@@ -108,6 +110,7 @@ class ParseEngine:
                 tables = self.get_table_schemas()
                 self.resolve_bare_attributes(tree, tables)
                 self.expand_star(ParsedQuery(query, tree), tables)
+                # tree = self.rule_engine.apply_rules(tree)
                 return ParsedQuery(query, tree)
             
     def parse_update_statement(self) -> QueryTree:
@@ -371,8 +374,31 @@ class ParseEngine:
     def resolve_bare_attributes(self, query_tree: QueryTree, tables: dict):
         """
         Traverses the query tree and resolves bare attributes in SELECT and JOIN nodes
-        by adding appropriate table prefixes based on schema information. Transform NATURAL JOIN to JOIN with the same attribute of two tables.
+        by adding appropriate table prefixes based on schema information. Transform NATURAL JOIN to JOIN with the same attribute of two tables. Also check if table name and attribute name is valid.
         """
+        def validate_table(table_name: str):
+            """Validate if table exists in schema"""
+            if table_name not in tables:
+                raise ValueError(f"Invalid table name: {table_name}")
+
+        def validate_attribute(attr: str, table_name: str):
+            """Validate if attribute exists in table"""
+          
+            if attr.startswith("'") or attr.replace('.', '').isdigit():
+                return True
+                
+
+            if '.' in attr:
+                table, column = attr.split('.')
+                if table not in tables:
+                    raise ValueError(f"Invalid table name in attribute: {attr}")
+                if column not in tables[table]['attributes']:
+                    raise ValueError(f"Invalid attribute {column} for table {table}")
+
+            elif attr not in tables[table_name]['attributes']:
+                raise ValueError(f"Invalid attribute {attr} for table {table_name}")
+            return True
+        
         def get_tables_from_subtree(node: QueryTree) -> list:
      
             if node.type == NodeType.TABLE.value:
@@ -383,7 +409,11 @@ class ParseEngine:
             return tables
         
         def find_attribute_table(attr: str, available_tables: list) -> str:
-            
+            """Find which table an attribute belongs to and validate it exists"""
+
+            if attr.startswith("'") or attr.replace('.', '').isdigit():
+                return None
+                
             matching_tables = []
             for table in available_tables:
                 if attr in tables[table]['attributes']:
@@ -393,34 +423,49 @@ class ParseEngine:
                 return matching_tables[0]
             elif len(matching_tables) > 1:
                 raise ValueError(f"Ambiguous column reference: {attr} found in tables {matching_tables}")
-            return None
+            else:
+                raise ValueError(f"Invalid attribute: {attr} not found in any available table")
 
         def resolve_condition(condition: str, available_tables: list) -> str:
             if not condition:
                 return condition
             
-   
             tokens = condition.split()
             resolved_tokens = []
             
             for token in tokens:
-               
                 if token in ['AND', 'OR', '=', '<', '>', '<=', '>=', '<>', '(', ')']:
                     resolved_tokens.append(token)
                     continue
                 
-              
-                if token.replace('.', '').isdigit() or (token.startswith("'") and token.endswith("'")) or '.' in token:
+                if token.replace('.', '').isdigit() or (token.startswith("'") and token.endswith("'")):
                     resolved_tokens.append(token)
                     continue
                 
-              
-                table = find_attribute_table(token, available_tables)
-                if table:
-                    resolved_tokens.append(f"{table}.{token}")
-                else:
-                    resolved_tokens.append(token)
+                if '.' in token:
+                    table, attr = token.split('.')
+                   
+                    if table not in tables:
+                        raise ValueError(f"Invalid table name in condition: {table}")
                     
+                    if table not in available_tables:
+                        raise ValueError(f"Referenced table '{table}' is not in FROM clause")
+            
+                    if attr not in tables[table]['attributes']:
+                        raise ValueError(f"Invalid attribute {attr} for table {table}")
+                    resolved_tokens.append(token)
+                    continue
+                
+                if not token.replace('.', '').isdigit():
+                    table = find_attribute_table(token, available_tables)
+                    if table:
+                        resolved_token = f"{table}.{token}"
+                        resolved_tokens.append(resolved_token)
+                    else:
+                        if not (token.startswith("'") and token.endswith("'")):
+                            raise ValueError(f"Invalid attribute in condition: {token}")
+                        resolved_tokens.append(token)
+                        
             return ' '.join(resolved_tokens)
         
         def find_common_attributes(table1: str, table2: str) -> list:
@@ -443,6 +488,9 @@ class ParseEngine:
             left_table = left_tables[-1]  
             right_table = right_tables[0]  
 
+            validate_table(left_table)
+            validate_table(right_table)
+
             common_attrs = find_common_attributes(left_table, right_table)
             
 
@@ -457,34 +505,61 @@ class ParseEngine:
         def traverse_tree(node: QueryTree, available_tables: list):
             if not node:
                 return
-            
 
-            if node.type == NodeType.TABLE.value:
-                if node.val not in available_tables:
-                    available_tables.append(node.val)
-            
+           
+            def collect_tables(node: QueryTree):
+                if not node:
+                    return
+                if node.type == NodeType.TABLE.value:
+                    validate_table(node.val)
+                    if node.val not in available_tables:
+                        available_tables.append(node.val)
+                for child in node.childs:
+                    collect_tables(child)
 
-            for child in node.childs:
-                traverse_tree(child, available_tables)
+ 
+            def validate_and_resolve(node: QueryTree):
+                if not node:
+                    return
 
-            if node.type == NodeType.NATURAL_JOIN.value:
-                transform_natural_join(node)
-          
-            if node.type == NodeType.SELECT.value:
-                if isinstance(node.val, ConditionNode):
-                    def resolve_condition_node(cond_node: ConditionNode) -> ConditionNode:
-                        if isinstance(cond_node, ConditionLeaf):
-                            resolved_condition = resolve_condition(cond_node.condition, available_tables)
-                            cond_node.condition = resolved_condition
+                if node.type == NodeType.PROJECT.value and node.val != "*":
+                    for attr in node.val.split(','):
+                        attr = attr.strip()
+                        if '.' in attr:
+                            table, column = attr.split('.')
+                            if table not in available_tables:
+                                raise ValueError(f"Referenced table '{table}' is not in FROM clause")
+                            validate_attribute(attr, table)
+                        else:
+                            table = find_attribute_table(attr, available_tables)
+                            if table:
+                                validate_attribute(attr, table)
+
+                if node.type == NodeType.NATURAL_JOIN.value:
+                    transform_natural_join(node)
+
+                if node.type == NodeType.SELECT.value:
+                    if isinstance(node.val, ConditionNode):
+                        def resolve_condition_node(cond_node: ConditionNode) -> ConditionNode:
+                            if isinstance(cond_node, ConditionLeaf):
+                                resolved_condition = resolve_condition(cond_node.condition, available_tables)
+                                cond_node.condition = resolved_condition
+                                return cond_node
+                            elif isinstance(cond_node, ConditionOperator):
+                                cond_node.left = resolve_condition_node(cond_node.left)
+                                cond_node.right = resolve_condition_node(cond_node.right)
+                                return cond_node
                             return cond_node
-                        elif isinstance(cond_node, ConditionOperator):
-                            cond_node.left = resolve_condition_node(cond_node.left)
-                            cond_node.right = resolve_condition_node(cond_node.right)
-                            return cond_node
-                        return cond_node
 
-                    node.val = resolve_condition_node(node.val)
-                
+                        node.val = resolve_condition_node(node.val)
+
+                for child in node.childs:
+                    validate_and_resolve(child)
+
+            collect_tables(node)  
+            validate_and_resolve(node) 
+
+
 
         all_tables = []
         traverse_tree(query_tree, all_tables)
@@ -515,6 +590,18 @@ class ParseEngine:
             },
             'location': {
                 'attributes': ['id', 'name', 'country', 'city'],
+            },
+            'project': {
+                'attributes': ['id', 'name', 'dept_id', 'budget', 'start_date', 'end_date'],
+            },
+            'salary_grade': {
+                'attributes': ['grade', 'min_salary', 'max_salary'],
+            },
+            'department_budget': {
+                'attributes': ['dept_id', 'year', 'quarter', 'amount'],
+            },
+            'employee_project': {
+                'attributes': ['employee_id', 'project_id', 'role', 'hours'],
             }
         }
     
@@ -522,9 +609,8 @@ class ParseEngine:
 
     def example_query(self):
         queries = [
-            "SELECT * FROM employee AS e NATURAL JOIN department WHERE e.salary > 50000 AND department.budget < 50000 OR e.age < 30;",
-            "SELECT * FROM employee JOIN department ON employee.dept_id = department.id WHERE employee.salary > 50000 AND department.budget < 50000 OR employee.age < 30;",
-
+            "SELECT id FROM employee;",
+            # "SELECT budget FROM employee NATURAL JOIN department WHERE employee.notValidAttr > 10;"
         ]
         
         for query in queries:
@@ -535,6 +621,8 @@ class ParseEngine:
             engine.resolve_bare_attributes(parsed_query.query_tree, tables)
             engine.expand_star(parsed_query, tables)
             parsed_query.print_tree()
+            # new_query = self.rule_engine.push_selection_into_join(parsed_query.query_tree)
+            # new_query.print_tree()
 
 if __name__ == "__main__":
     engine = ParseEngine()
