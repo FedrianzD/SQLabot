@@ -108,16 +108,19 @@ class StorageEngine:
         return db
 
     def read_block(self, data_retrieval: DataRetrieval) -> List[Row]:
-        # rows = [db[table]['rows'] for table in data_retrieval.table][0]
-        # rows = self._load_table(data_retrieval.table[0])
         table_name = data_retrieval.table[0]
+
+        column_names = [col[0] for col in self.metadata[table_name]['columns']]
 
         indexed_columns = [col for col, _ in self.metadata.get(table_name, {}).get('column_index', {}).items()]
         indexed_conditions = [
             condition for condition in data_retrieval.conditions if condition.column in indexed_columns
         ]
 
-        # If there are indexed conditions, use _get_rows_using_index
+        remaining_conditions = [
+            condition for condition in data_retrieval.conditions if condition not in indexed_conditions
+        ]
+
         rows = []
         if indexed_conditions:
             for condition in indexed_conditions:
@@ -133,29 +136,15 @@ class StorageEngine:
         res = []
 
         for row in rows:
-            match = True
-            for condition in data_retrieval.conditions:
-                column_value = row.get(condition.column)
-                if(column_value is None):
-                    match = False
-                    break
-                if condition.operator == "=" and column_value != condition.operand:
-                    match = False
-                elif condition.operator == "!=" and column_value == condition.operand:
-                    match = False
-                elif condition.operator == ">" and column_value <= condition.operand:
-                    match = False
-                elif condition.operator == "<" and column_value >= condition.operand:
-                    match = False
-                elif condition.operator == ">=" and column_value < condition.operand:
-                    match = False
-                elif condition.operator == "<=" and column_value > condition.operand:
-                    match = False
-
-            if match:
-                if(len(data_retrieval.column)>0):
-                    row = {col: row.get(col) for col in data_retrieval.column}
-                res.append(Row(row))
+            if self._evaluate(table_name, remaining_conditions, row):
+                if len(data_retrieval.column) > 0:
+                    col_indices = [self.__get_column_index(table_name, col) for col in data_retrieval.column]
+                    row_dict = {col: row[idx] for col, idx in zip(data_retrieval.column, col_indices)}
+                else:
+                    column_names = [col[0] for col in self.metadata[table_name]['columns']]
+                    row_dict = {col: row[idx] for idx, col in enumerate(column_names)}
+                
+                res.append(Row(row_dict))
 
         return res
 
@@ -196,13 +185,12 @@ class StorageEngine:
             if column[0] == column_name:
                 return i
     
-    def _evaluate(self, table_name: str, conditions: List[Condition], row: dict):
+    def _evaluate(self, table_name: str, conditions: List[Condition], row: tuple) -> bool:
         passing = True
         for cond in conditions:
             # Get the index of the column in the row
             col_idx = self.__get_column_index(table_name, cond.column)
 
-            # Compare the value in the row at col_idx with the condition's operand
             value = row[col_idx]
             if cond.operator == '=':
                 passing = passing and (value == cond.operand)
