@@ -5,8 +5,8 @@ from StorageManager.classes import Statistic
 
 class CostCalculator:
     def __init__(self):
-        self.t_s = 1  # Seek time (ms)
-        self.t_t = 0  # Transfer time per block (ms)
+        self.t_s = 0  # Seek time (ms)
+        self.t_t = 1  # Transfer time per block (ms)
         self.M = 100  # Memory size in blocks
         self.bb = 10  # Blocking buffer size
         self.n = 102  # B+ tree entries per node
@@ -59,6 +59,7 @@ class CostCalculator:
 
             # Full Table Scan
             factor = stats.b_r//2 if is_key else stats.b_r
+
             return (factor * self.t_t) + self.t_s
 
         except Exception as e:

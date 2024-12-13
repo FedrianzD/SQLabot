@@ -43,7 +43,7 @@ class SizeEstimator:
             return SizeEstimate(0, 0, 0, {})
             
         left_attr, right_attr = join_attrs
-        
+
         left_distinct = left_stats.V_a_r.get(left_attr, left_stats.n_r)
         right_distinct = right_stats.V_a_r.get(right_attr, right_stats.n_r)
         
