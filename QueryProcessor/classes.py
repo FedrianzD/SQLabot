@@ -318,7 +318,7 @@ class QueryProcessor:
                         if (not ccManager.validate_object(RowWithPrimaryKey(row_primary_key, row.data), transaction_id, Action.READ)):
                             return False
                 res = [{column: row.data[column] for column in result["columns"]} for row in result["rows"]]
-                return {"rows": Rows(res, len(res))}
+                return {"columns": result["columns"], "rows": Rows(res, len(res))}
            
             elif node.type == "UPDATE":
                 result = self.read_tree(ccManager, storageManager, transaction_id, node.childs[0])
@@ -363,33 +363,29 @@ class QueryProcessor:
                 return {"table": result["table"], "value": values, "columns": columns, "rows": result["rows"]}
             
             elif node.type == "LIMIT":
-                print("LIMIT")
                 result = self.read_tree(ccManager, storageManager, transaction_id, node.childs[0])
                 if result == False:
                     return False
-                result = result["rows"][:int(node.val)]
-                return {"rows": result}
+                result = result["rows"].data[:int(node.val)]
+                return {"rows": Rows(result, len(result))}
             
-            elif node.type == "ORDER BY":
-                print("ORDER BY")
+            elif node.type == "ORDER-BY":
                 result = self.read_tree(ccManager, storageManager, transaction_id, node.childs[0])
                 if result == False:
                     return False
                 splitted = node.val.split(' ')
-                mode = splitted[0].upper()
-                columns = splitted[1]
+                columns = splitted[0]
+                mode = splitted[1].upper()
 
                 if result["rows"] is not None:
-                    column_index = result["columns"].index(columns)
-                    
                     sorted_rows = sorted(
-                        result["rows"], 
-                        key=lambda row: row[column_index], 
+                        result["rows"].data, 
+                        key=lambda row: row[columns], 
                         reverse=(mode == "DESC")
                     )
                     result["rows"] = sorted_rows
                 
-                return {"rows": result["rows"]}
+                return {"rows": Rows(result["rows"], len(result["rows"]))}
             
     def execute_query(self, query: str, queryOptimizer: ParseEngine, ccManager: ConcurrencyControlManager, storageManager: StorageEngine):
         query = query.lower().split(";")
