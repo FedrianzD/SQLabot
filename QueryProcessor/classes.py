@@ -46,7 +46,6 @@ class QueryProcessor:
                         "operator": operator,
                         "value": value
                     })
-        print("Ini result", result)
         return result
     
     def nested_loop_join(self, rowsLeft, rowsRight, onLeft, onRight):
@@ -88,7 +87,6 @@ class QueryProcessor:
             for right in rowsRight:
                 joined = {**left.data, **right.data}
                 result.append(Row(joined))
-
         return result
     
     def convert_value(self, value):
@@ -192,6 +190,9 @@ class QueryProcessor:
 
     
     def read_tree(self, storageManager: StorageEngine, node: Optional[QueryTree] = None):
+        result = node
+        for child in node.childs:
+            print(json.dumps(child, indent=2))
         if node == None:
             return None
         

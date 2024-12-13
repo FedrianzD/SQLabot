@@ -7,7 +7,7 @@ class SQLabot:
         self.queryProcessor = QueryProcessor()
         self.queryOptimizer = ParseEngine()
         self.concurrencyControlManager = ConcurrencyControlManager()
-        self.storageManager = StorageEngine()
+        self.storageManager = StorageEngine("data.dat")
 
     def run(self):
         query = input("Enter query: ")
