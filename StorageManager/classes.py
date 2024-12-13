@@ -4,7 +4,6 @@ import pickle
 import hashlib
 from typing import List, Dict, Union, TypeVar, Generic
 # import FailureRecovery
-import json
 
 T = TypeVar('T')
 
@@ -89,12 +88,22 @@ class StorageEngine:
     ALLOCATION_TABLE_SIZE = 1024
     NUM_BUCKETS = 8
     
-    def __init__(self, path_data):
+    def __init__(self, path_data: str = "data.dat"):
         self.path_data = path_data
         self.metadata = self._get_block(self.path_data, 1)
 
     def get_metadata(self):
         return self.metadata
+    
+    def get_primary_keys(self, table_name: str):
+        primary_keys = [
+            column[0] for column in self.metadata[table_name]['columns'] if 'PK' == column[2]
+        ]
+
+        if not primary_keys:
+            raise ValueError(f"No primary key defined for table '{table_name}'.")
+
+        return primary_keys
     
     def get_path_data(self):
         return self.path_data
@@ -111,39 +120,46 @@ class StorageEngine:
 
     def read_block(self, data_retrieval: DataRetrieval) -> List[Row]:
         table_name = data_retrieval.table[0]
-        rows = self._get_all_table_rows(self.path_data, table_name)
-        columns = self._column_interpreter(table_name)
+
+        column_names = [col[0] for col in self.metadata[table_name]['columns']]
+
+        indexed_columns = [col for col, _ in self.metadata.get(table_name, {}).get('column_index', {}).items()]
+        indexed_conditions = [
+            condition for condition in data_retrieval.conditions if condition.column in indexed_columns
+        ]
+
+        remaining_conditions = [
+            condition for condition in data_retrieval.conditions if condition not in indexed_conditions
+        ]
+
+        rows = []
+        if indexed_conditions:
+            for condition in indexed_conditions:
+                index_rows = self._get_rows_using_index(
+                    table_name=table_name,
+                    column_name=condition.column,
+                    conditions=[condition]
+                )
+                rows.extend(index_rows)
+        else:
+            rows = self._get_all_table_rows(self.path_data, table_name)
+
+        columns_idx_map = self._column_interpreter(table_name)
+
         res = []
-
         for row in rows:
-            match = True
-            for condition in data_retrieval.conditions:
-                column_value = row[columns[condition.column]]
-                # column_value = row.get(condition.column)
-                if(column_value is None):
-                    match = False
-                    break
-                if condition.operator == "=" and column_value != condition.operand:
-                    match = False
-                elif condition.operator == "!=" and column_value == condition.operand:
-                    match = False
-                elif condition.operator == ">" and column_value <= condition.operand:
-                    match = False
-                elif condition.operator == "<" and column_value >= condition.operand:
-                    match = False
-                elif condition.operator == ">=" and column_value < condition.operand:
-                    match = False
-                elif condition.operator == "<=" and column_value > condition.operand:
-                    match = False
-
-            if match:
-                if(len(data_retrieval.column)>0):
-                    row = {col: row[columns[col]] for col in data_retrieval.column}
-                res.append(Row(row))
-
+            if self._evaluate(table_name, remaining_conditions, row):
+                if len(data_retrieval.column) > 0:
+                    col_indices = [columns_idx_map[col] for col in data_retrieval.column]
+                    row_dict = {col: row[idx] for col, idx in zip(data_retrieval.column, col_indices)}
+                else:
+                    column_names = [col[0] for col in self.metadata[table_name]['columns']]
+                    row_dict = {col: row[idx] for idx, col in enumerate(column_names)}
+                
+                res.append(Row(row_dict))
 
         return res
-
+    
     # def _save_buffer(self, failure: FailureRecovery):
     #     for table_name, rows in failure.buffer.items():
     #         if (table_name != "metadata" and table_name != "index"):
@@ -175,22 +191,17 @@ class StorageEngine:
             elif (cond.operator == '<='):
                 passing = passing and (row[cond.column] <= cond.operand)
         return passing
-
-    def __get_column_index(self, table_name, column_name):
-        for i, column in enumerate(self.metadata[table_name]['columns']):
-            if column[0] == column_name:
-                return i
     
-    def _evaluate(self, table_name: str, conditions: List[Condition], row: dict):
+    def _evaluate(self, table_name: str, conditions: List[Condition], row: tuple) -> bool:
         """
         Evaluate akan mengevaluasi kondisi pada row apakah memenuhi list of condition yang diminta
         """
+        columns_idx_map = self._column_interpreter(table_name)
         passing = True
         for cond in conditions:
             # Get the index of the column in the row
-            col_idx = self.__get_column_index(table_name, cond.column)
+            col_idx = columns_idx_map[cond.column]
 
-            # Compare the value in the row at col_idx with the condition's operand
             value = row[col_idx]
             if cond.operator == '=':
                 passing = passing and (value == cond.operand)
@@ -622,6 +633,8 @@ class StorageEngine:
             for row_idx in row_indices:
                 results.append(block_rows[row_idx])
 
+        return results
+
 
     def _search_index(self, table_name: str, column_name: str, value):
         file_name = self.__get_index_file_name(table_name, column_name)
@@ -643,9 +656,13 @@ class StorageEngine:
         return result
     
     def _update_index(self, table_name: str, column_name: str, block_num: int, row_idx: int, old_value, new_value):
+        self._delete_index(table_name, column_name, block_num, row_idx, old_value)
+        self._insert_index(table_name, column_name, block_num, row_idx, new_value)
+
+    def _delete_index(self, table_name: str, column_name: str, block_num: int, row_idx: int, value):
         file_name = self.__get_index_file_name(table_name, column_name)
 
-        old_bucket = self._hash(old_value)
+        old_bucket = self._hash(value)
         next_block = old_bucket + 1
 
         while next_block != -1:
@@ -660,11 +677,9 @@ class StorageEngine:
 
                     self._set_block(file_name, current_block, rows)
 
-                    self._insert_index(table_name, column_name, block_num, row_idx, new_value)
-
                     return
                 
-            next_block = self._get_next_block(file_name, current_block)
+            next_block = self._get_next_block(file_name, current_block)        
 
     def _hash(self, key):
         key_str = str(key)
