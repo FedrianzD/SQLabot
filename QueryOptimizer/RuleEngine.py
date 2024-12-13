@@ -265,15 +265,102 @@ class RuleEngine:
                     self._condition_exists_in_select(condition, select_condition.right))
         return False
 
- 
 
+
+    def push_projection(self, tree: QueryTree) -> QueryTree:
+        """
+        Push projection operations down the query tree through joins
+        following the rule: Π(L1∪L2)(E1 ⋈θ E2) = (ΠL1(E1)) ⋈θ (ΠL2(E2))
+        """
+        if tree.type != NodeType.PROJECT.value:
+            return tree
+            
+        if not tree.childs or tree.childs[0].type != NodeType.JOIN.value:
+            return tree
+            
+        join_node = tree.childs[0]
+        projection_attributes = self._parse_projection_attributes(tree.val)
+        
+        
+        left_tables = self._get_tables_from_subtree(join_node.childs[0])
+        right_tables = self._get_tables_from_subtree(join_node.childs[1])
+        
+      
+        join_attrs = self._get_join_condition_attributes(join_node.val)
+        
+        
+        left_attrs = []
+        right_attrs = []
+        
+
+        for attr in projection_attributes:
+            if '.' in attr:  
+                table = attr.split('.')[0]
+                if table in left_tables:
+                    left_attrs.append(attr)
+                elif table in right_tables:
+                    right_attrs.append(attr)
+            else: 
+                left_attrs.append(attr)
+                right_attrs.append(attr)
+        
+
+        for attr in join_attrs:
+            table = attr.split('.')[0] if '.' in attr else ''
+            if table in left_tables and attr not in left_attrs:
+                left_attrs.append(attr)
+            elif table in right_tables and attr not in right_attrs:
+                right_attrs.append(attr)
+        
+
+        new_join = QueryTree(NodeType.JOIN.value, join_node.val, [], None)
+        
+       
+        if left_attrs:
+            left_proj = QueryTree(NodeType.PROJECT.value, ", ".join(left_attrs), [], new_join)
+            left_proj.add_child(join_node.childs[0])
+            new_join.add_child(left_proj)
+        else:
+            new_join.add_child(join_node.childs[0])
+            
+        if right_attrs:
+            right_proj = QueryTree(NodeType.PROJECT.value, ", ".join(right_attrs), [], new_join)
+            right_proj.add_child(join_node.childs[1])
+            new_join.add_child(right_proj)
+        else:
+            new_join.add_child(join_node.childs[1])
+        
+      
+        final_proj = QueryTree(NodeType.PROJECT.value, tree.val, [], tree.parent)
+        final_proj.add_child(new_join)
+        
+        return final_proj
+
+    def _parse_projection_attributes(self, projection_val) -> list:
+        """Parse projection attributes from the projection node value"""
+        if isinstance(projection_val, list):
+            return projection_val
+        elif isinstance(projection_val, str):
+            return [attr.strip() for attr in projection_val.split(',')]
+        return []
+
+    def _get_join_condition_attributes(self, condition: ConditionNode) -> list:
+        """Extract attributes used in join conditions"""
+        if isinstance(condition, ConditionLeaf):
+            return self._extract_attributes_from_condition(condition.condition)
+        elif isinstance(condition, ConditionOperator):
+            left_attrs = self._get_join_condition_attributes(condition.left)
+            right_attrs = self._get_join_condition_attributes(condition.right)
+            return list(set(left_attrs + right_attrs))
+        return []
 
     def apply_rules(self, tree: QueryTree) -> QueryTree:
         
         # tree = self.combine_selection_with_join(tree)
         # tree = self.restructure_join(tree)
         # tree = self.restructure_theta_join(tree)
-        tree = self.push_selection_into_join(tree)
+        # tree = self.push_selection_into_join(tree)
+        tree = self.push_projection(tree)
         # tambah lagi disini atau diatasya 
 
 
