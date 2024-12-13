@@ -3,6 +3,7 @@ from QueryOptimizer.Nodes import ConditionLeaf, ConditionNode, ConditionOperator
 from QueryOptimizer.QueryTree import QueryTree
 from StorageManager.classes import *
 from QueryOptimizer.ParseEngine import ParseEngine
+from FailureRecovery.classes import *
 from ConcurrencyControlManager.classes import *
 from dataclasses import dataclass
 import re
@@ -33,8 +34,9 @@ class ExecutionResult:
         self.query = query
 
 class QueryProcessor:
-    def __init__(self):
+    def __init__(self, failureRecovery: FailureRecovery):
         self.map = {}
+        self.failureRecovery = failureRecovery
 
     def parseCondition(self, condition):
         logical_regex = r'\s+(' + 'AND|OR' + r')\s+'
@@ -447,6 +449,8 @@ class QueryProcessor:
             # begin transaction
             print("begin transaction")
             transaction_id = ccManager.begin_transaction()
+            logEntry = LogEntry(transaction_id=transaction_id, action=ActionEnum.START)
+            self.failureRecovery.write_log(logEntry)
             i = 1
             while query[i] != "commit;":
                 parsedQuery = queryOptimizer.parse_query(query[i] + ";") # sementara pake parse_query
@@ -458,13 +462,17 @@ class QueryProcessor:
                     return ExecutionResult(transaction_id, None, "Invalid query", None, query)
                 res = self.read_tree(ccManager, storageManager, transaction_id, parsedQuery.query_tree)
                 while res == False:
-
                     transaction_id = ccManager.begin_transaction()
+                    logEntry = LogEntry(transaction_id=transaction_id, action=ActionEnum.START)
+                    self.failureRecovery.write_log(logEntry)
                     res = self.read_tree(ccManager, storageManager, transaction_id, parsedQuery.query_tree)
                 i += 1
                 result.append(ExecutionResult(transaction_id, datetime.now(), "Berhasil", res['rows'], query))
             # selesai read_tree
-            ccManager.end_transaction(transaction_id)
+            with ccManager.lock:
+              ccManager.end_transaction(transaction_id)
+              logEntry = LogEntry(transaction_id=transaction_id, action=ActionEnum.COMMIT)
+              self.failureRecovery.write_log(logEntry)
             return result
         else:
             # tidak begin transaction
@@ -475,11 +483,18 @@ class QueryProcessor:
             print('----------------')
 
             transaction_id = ccManager.begin_transaction()
+            logEntry = LogEntry(transaction_id=transaction_id, action=ActionEnum.START)
+            self.failureRecovery.write_log(logEntry)
             res = self.read_tree(ccManager, storageManager, transaction_id, parsedQuery.query_tree)
             while res == False:
-                ccManager.end_transaction(transaction_id)
                 transaction_id = ccManager.begin_transaction()
+                logEntry = LogEntry(transaction_id=transaction_id, action=ActionEnum.START)
+                self.failureRecovery.write_log(logEntry)
                 res = self.read_tree(ccManager, storageManager, transaction_id, parsedQuery.query_tree)
+            with ccManager.lock:
+              ccManager.end_transaction(transaction_id)
+              logEntry = LogEntry(transaction_id=transaction_id, action=ActionEnum.COMMIT)
+              self.failureRecovery.write_log(logEntry)
             if parsedQuery is None:
                 result.append(ExecutionResult(transaction_id, None, "Invalid query", None, query))
                 return result

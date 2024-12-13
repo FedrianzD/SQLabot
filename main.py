@@ -5,11 +5,11 @@ from ConcurrencyControlManager.classes import *
 from FailureRecovery.classes import *
 class SQLabot:
     def __init__(self):
-        self.queryProcessor = QueryProcessor()
         self.queryOptimizer = ParseEngine()
         self.storageManager = StorageEngine()
         self.failureRecovery = FailureRecovery(storage_manager_engine=self.storageManager)
         self.concurrencyControlManager = ConcurrencyControlManager(self.failureRecovery)
+        self.queryProcessor = QueryProcessor(failureRecovery=self.failureRecovery)
 
     def run(self):
         query = input("Enter query: ")
