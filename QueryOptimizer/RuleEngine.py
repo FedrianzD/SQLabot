@@ -6,8 +6,8 @@ from .CostEngine import CostEngine
 
 
 class RuleEngine:
-    def __init__(self, cost_engine: CostEngine):
-        self.cost_engine = cost_engine
+    def __init__(self):
+        self.cost_engine = CostEngine()
 
     # Selection operations are commutative
     def swap_selection(self, tree: QueryTree) -> QueryTree:

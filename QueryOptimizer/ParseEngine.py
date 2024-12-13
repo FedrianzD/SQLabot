@@ -112,7 +112,8 @@ class ParseEngine:
                 tables = self.get_table_schemas()
                 self.resolve_bare_attributes(tree, tables)
                 self.expand_star(ParsedQuery(query, tree), tables)
-                return ParsedQuery(query, tree)
+                new_tree = self.rule_engine.apply_rules(tree)
+                return ParsedQuery(query, new_tree)
             
     def parse_update_statement(self) -> QueryTree:
         self.expect("UPDATE")
