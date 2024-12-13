@@ -496,7 +496,7 @@ class FailureRecovery:
             if key not in self.__buffer_map:
                 return None
             prev = self.__buffer_linked_list.remove(key)
-            self.__buffer_linked_list.insert_last(prev)
+            self.__buffer_linked_list.insert_last(Node(key))
             self.__buffer_map[key].last_used = time.time()
             return self.__buffer_map[key].block
 
