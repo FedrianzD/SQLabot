@@ -1,9 +1,12 @@
 from QueryTree import QueryTree
 
 from Nodes import ConditionNode, ConditionLeaf, ConditionOperator, NodeType
+from CostEngine import CostEngine
 
 
 class RuleEngine:
+    def __init__(self):
+        self.cost_engine = CostEngine()
 
 
     # Selection operations are commutative
@@ -92,8 +95,6 @@ class RuleEngine:
         tree.print_tree()
         return tree
         
-
-
 
   # Theta-join operations (and natural joins) are commutative
 
@@ -353,6 +354,21 @@ class RuleEngine:
             right_attrs = self._get_join_condition_attributes(condition.right)
             return list(set(left_attrs + right_attrs))
         return []
+    
+    def get_best_cost_rule(self, tree: QueryTree, rule_func) -> QueryTree:
+        initial_tree = tree
+        optimized_tree = rule_func(tree)
+
+        if self.calculate_cost(optimized_tree) < self.calculate_cost(initial_tree):
+            return optimized_tree
+        return initial_tree
+
+    def get_best_5_rule(self, tree: QueryTree) -> QueryTree:
+        return self.get_best_rule(tree, self.swap_join)
+
+    def get_best_6b_rule(self, tree: QueryTree) -> QueryTree:
+        return self.get_best_rule(tree, self.restructure_join)
+
 
     def apply_rules(self, tree: QueryTree) -> QueryTree:
         
@@ -361,6 +377,8 @@ class RuleEngine:
         # tree = self.restructure_theta_join(tree)
         # tree = self.push_selection_into_join(tree)
         tree = self.push_projection(tree)
+        tree = self.get_best_5_rule(tree)
+        tree = self.get_best_6b_rule(tree)
         # tambah lagi disini atau diatasya 
 
 
