@@ -255,7 +255,18 @@ class TestQueryProcessor(unittest.TestCase):
             for data in datas.data.data:
                 self.assertTrue(data['course_id'] <= id)
                 id = data['course_id']
+
+        query = "SELECT * FROM course ORDER BY course_id ASC;"
+        id = 0
+        exe_result = self.query_processor.execute_query(query, query_optimizer, concurency_manager, storage_manager)
+        for datas in exe_result:
+            self.assertIsInstance(datas, ExecutionResult)
+            for data in datas.data.data:
+                self.assertTrue(data['course_id'] >= id)
+                id = data['course_id']
         print("Test execute query with order by passed")
+
+
 
     
 
