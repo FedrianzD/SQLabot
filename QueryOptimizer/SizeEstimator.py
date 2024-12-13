@@ -1,5 +1,5 @@
 import math
-from typing import Dict, List
+from typing import Dict, List, Optional
 from .CostTypes import SizeEstimate
 from StorageManager.classes import StorageEngine, Statistic
 from .QueryTree import QueryTree
@@ -7,14 +7,16 @@ from .Nodes import ConditionNode, ConditionLeaf, ConditionOperator
 from .CostUtils import CostUtils
 
 class SizeEstimator:
-    def __init__(self, storage_engine: StorageEngine):
+    def __init__(self, storage_engine: Optional[StorageEngine] = None, stats_cache: Optional[Dict[str, Statistic]] = None):
         self.storage_engine = storage_engine
-        self.stats_cache: Dict[str, Statistic] = {}
+        self.stats_cache = stats_cache or {}
         self.block_size = 4096
         self.index_entry_size = 40
         
     def get_table_stats(self, table: str) -> Statistic:
         if table not in self.stats_cache:
+            if not self.storage_engine:
+                raise ValueError("No storage engine or stats cache available to get table statistics")
             self.stats_cache[table] = self.storage_engine.get_stats(table)
         return self.stats_cache[table]
 

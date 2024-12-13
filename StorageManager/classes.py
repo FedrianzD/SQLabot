@@ -3,7 +3,6 @@ import os
 import pickle
 import hashlib
 from typing import List, Dict, Union, TypeVar, Generic
-from FailureRecovery.classes import FailureRecovery
 
 T = TypeVar('T')
 
@@ -90,11 +89,14 @@ class StorageEngine:
     
     def __init__(self, path_data: str = "data.dat"):
         self.path_data = path_data
-        self.metadata = self._get_block(self.path_data, 1)
-        self.get_stats("student")
-        self.get_stats("course")
-        self.get_stats("attends")
-        self.fr = FailureRecovery()
+        self.metadata = self._get_block(self.path_data, 1, True)
+        self.get_stats("student", True)
+        self.get_stats("course", True)
+        self.get_stats("attends", True)
+        self.fr = any
+    
+    def _set_failure_recovery(self, fr: any):
+        self.fr = fr
 
     def get_metadata(self):
         return self.metadata
@@ -391,7 +393,7 @@ class StorageEngine:
 
         return
         
-    def get_stats(self, table: str):
+    def get_stats(self, table: str, init = False):
         # statistics disimpen langsung di dalem metadata
         if ((table + "_stats") in self.metadata.keys()):
             return self.metadata[table+"_stats"]
@@ -403,7 +405,7 @@ class StorageEngine:
             'char': 1,
             'varchar': lambda n: n
             }
-            tabledata = self._get_block("StorageManager\data.dat", self.metadata[table]["start_block"])
+            tabledata = self._get_block("StorageManager\data.dat", self.metadata[table]["start_block"], init)
             n_r = self.metadata[table]["row_count"]
             b_r = 1
             cur_block = self.metadata[table]["start_block"]
@@ -467,32 +469,43 @@ class StorageEngine:
 
         self._write_block(file_name, 0, b'\xFF\xFF\xFF\xFF'+ b'\x00\x00\x00\x00' * (StorageEngine.ALLOCATION_TABLE_SIZE - 1))
 
-    def _get_block(self, file_name:str, block_number):
+    def _get_block(self, file_name:str, block_number, init = False):
         """
         Membaca block dari buffer bila ada, jika tidak akan _read_block()
         """
-        key = file_name+ "@"+block_number
-        if self.fr.get_from_buffer(key):
-            # baca buffer
-            serialized_data = self.fr.get_from_buffer(key)
-        else:
-            # mekanisme read block dari file
+        key = str(file_name)+ "@"+ str(block_number)
+        if init:
             serialized_data = self._read_block(file_name, block_number)
-            self.fr.put_in_buffer(key, serialized_data)
-
+        else:
+            if self.fr.get_from_buffer(key):
+                # baca buffer
+                serialized_data = self.fr.get_from_buffer(key)
+                # print("bufffer", serialized_data)
+            else:
+                # mekanisme read block dari file
+                serialized_data = self._read_block(file_name, block_number)
+                # print("input",serialized_data)
+                self.fr.put_in_buffer(key, serialized_data)
         if not serialized_data:
             return []
 
-        deserialized_data = pickle.loads(serialized_data)
+        try:
+            deserialized_data = pickle.loads(serialized_data)
+            return deserialized_data
+        except:
+            print("tai")
+            print(serialized_data)
+
+
         
-        return deserialized_data
 
     def _set_block(self, file_name: str, block_number, data):
         """
         Mengupdate nilai suatu block. Harus include logic interaksi ke buffer di dalam sini
         """
-        self.fr.put_in_buffer(file_name+"@"+block_number, data, True)
-        return self._write_block(file_name, block_number, pickle.dumps(data))
+        # print("ingin input", data)
+        self.fr.put_in_buffer(str(file_name)+"@"+str(block_number), pickle.dumps(data), True)
+        # return self._write_block(file_name, block_number, pickle.dumps(data))
 
     def _read_block(self, file_name: str, block_number):
         """

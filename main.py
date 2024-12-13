@@ -10,6 +10,7 @@ class SQLabot:
         self.failureRecovery = FailureRecovery()
         self.concurrencyControlManager = ConcurrencyControlManager(self.failureRecovery)
         self.storageManager = StorageEngine()
+        self.storageManager._set_failure_recovery(self.failureRecovery)
 
     def run(self):
         query = input("Enter query: ")
