@@ -155,7 +155,7 @@ class QueryProcessor:
                     parsed_conditionLeft = self.parseCondition(left_str)[0]
                     parsed_conditionRight = self.parseCondition(right_str)[0]
                     # print(parsed_conditionLeft)
-                    dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionLeft["operand"].split(".")[1]),parsed_conditionLeft["operator"], self.convert_value(parsed_conditionLeft["value"])), Condition((parsed_conditionRight["operand"].split(".")[1]), parsed_conditionRight["operator"], self.convert_value(parsed_conditionRight["value"]))])
+                    dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionLeft["operand"].split(".")[1]),parsed_conditionLeft["operator"], (parsed_conditionLeft["value"])), Condition((parsed_conditionRight["operand"].split(".")[1]), parsed_conditionRight["operator"], (parsed_conditionRight["value"]))])
                     # print(dataRetrive.column)
                     # print(dataRetrive.conditions[0])
                     # print(dataRetrive.table)
@@ -165,12 +165,12 @@ class QueryProcessor:
                 else: 
                     if isinstance(left_str, str):
                         parsed_conditionLeft = self.parseCondition(left_str)[0]
-                        dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionLeft["operand"].split(".")[1]),parsed_conditionLeft["operator"], self.convert_value(parsed_conditionLeft["value"]))])
+                        dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionLeft["operand"].split(".")[1]),parsed_conditionLeft["operator"], (parsed_conditionLeft["value"]))])
                         rows = storageManager.read_block(dataRetrive)
                         return {"rows":  set(right_str["rows"]).intersection(rows)}
                     elif isinstance(right_str, str):
                         parsed_conditionRight = self.parseCondition(right_str)[0]
-                        dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionRight["operand"].split(".")[1]), parsed_conditionRight["operator"], self.convert_value(parsed_conditionRight["value"]))])
+                        dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionRight["operand"].split(".")[1]), parsed_conditionRight["operator"], (parsed_conditionRight["value"]))])
                         rows = storageManager.read_block(dataRetrive)
                         return {"rows":  set(left_str["rows"]).intersection(rows)}
                     else:
@@ -185,8 +185,8 @@ class QueryProcessor:
                     parsed_conditionRight = self.parseCondition(right_str)[0]
                     # print("parsed_conditionLeft")
                     # print(parsed_conditionLeft)
-                    dataRetriveLeft = DataRetrieval([table], list(), [Condition((parsed_conditionLeft["operand"].split(".")[1]),parsed_conditionLeft["operator"], self.convert_value(parsed_conditionLeft["value"]))])
-                    dataRetriveRight = DataRetrieval([table], list(), [Condition((parsed_conditionRight["operand"].split(".")[1]), parsed_conditionRight["operator"], self.convert_value(parsed_conditionRight["value"]))])
+                    dataRetriveLeft = DataRetrieval([table], list(), [Condition((parsed_conditionLeft["operand"].split(".")[1]),parsed_conditionLeft["operator"], (parsed_conditionLeft["value"]))])
+                    dataRetriveRight = DataRetrieval([table], list(), [Condition((parsed_conditionRight["operand"].split(".")[1]), parsed_conditionRight["operator"], (parsed_conditionRight["value"]))])
                     rowsLeft = storageManager.read_block(dataRetriveLeft)
                     rowsRight = storageManager.read_block(dataRetriveRight)
                     unique_set = {json.dumps(row.data, sort_keys=True) for row in rowsLeft + rowsRight}
@@ -195,14 +195,14 @@ class QueryProcessor:
                 else: 
                     if isinstance(left_str, str):
                         parsed_conditionLeft = self.parseCondition(left_str)[0]
-                        dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionLeft["operand"].split(".")[1]),parsed_conditionLeft["operator"], self.convert_value(parsed_conditionLeft["value"]))])
+                        dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionLeft["operand"].split(".")[1]),parsed_conditionLeft["operator"], (parsed_conditionLeft["value"]))])
                         rowsLeft = storageManager.read_block(dataRetrive)
                         unique_set = {json.dumps(row.data, sort_keys=True) for row in rowsLeft + right_str["rows"]}
                         rows = [Row(json.loads(row)) for row in unique_set]
                         return {"rows":  rows}
                     elif isinstance(right_str, str):
                         parsed_conditionRight = self.parseCondition(right_str)[0]
-                        dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionRight["operand"].split(".")[1]), parsed_conditionRight["operator"], self.convert_value(parsed_conditionRight["value"]))])
+                        dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionRight["operand"].split(".")[1]), parsed_conditionRight["operator"], (parsed_conditionRight["value"]))])
                         rowsRight = storageManager.read_block(dataRetrive)
                         unique_set = {json.dumps(row.data, sort_keys=True) for row in left_str["rows"] + rowsRight}
                         rows = [Row(json.loads(row)) for row in unique_set]
@@ -292,7 +292,7 @@ class QueryProcessor:
                         result["rows"] = rows["rows"]
                     elif isinstance(rows, str):
                         parsed_condition = self.parseCondition(rows)[0]
-                        dataRetrive = DataRetrieval([result["table"]], list(), [Condition((parsed_condition["operand"].split(".")[1]),parsed_condition["operator"], self.convert_value(parsed_condition["value"]))])
+                        dataRetrive = DataRetrieval([result["table"]], list(), [Condition((parsed_condition["operand"].split(".")[1]),parsed_condition["operator"], (parsed_condition["value"]))])
                         rows = storageManager.read_block(dataRetrive)
                         result["rows"] = rows
                     
@@ -359,7 +359,7 @@ class QueryProcessor:
                 for col in colSplit:
                     column, value = map(str.strip, col.split("=", 1))
                     columns.append(column.split(".")[1])
-                    values.append(self.convert_value(value))
+                    values.append((value))
                 return {"table": result["table"], "value": values, "columns": columns, "rows": result["rows"]}
             
             elif node.type == "LIMIT":
