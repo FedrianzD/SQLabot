@@ -589,14 +589,13 @@ class ParseEngine:
         return self.storage_engine.get_metadata()
 
     def get_table_schemas(self):
-        print(self.get_metadata())
         metadata = self.get_metadata()
         table_schemas = {}
         for table_name, table_info in metadata.items():
+            if not isinstance(table_info, dict):
+                continue 
             attributes = [column[0] for column in table_info['columns']]
             table_schemas[table_name] = {'attributes': attributes}
-        print("tes")
-        print(table_schemas)
         return table_schemas
         # return {
         #     'Student': {

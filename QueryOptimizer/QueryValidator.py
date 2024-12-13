@@ -26,9 +26,6 @@ class QueryValidator:
         self.string_literal_pattern = r"^'[^']*'$"
 
     def validate_query(self, query: str) -> Tuple[bool, Optional[str]]:
-        """
-        Returns (True, None) if valid, (False, error_message) if invalid.
-        """
         try:
             query = query.strip()
             if not query:
@@ -38,6 +35,12 @@ class QueryValidator:
                 raise Exception("Query must end with semicolon")
             
             query = query[:-1].strip()
+
+            disabled_join = {'LEFT', 'RIGHT', 'FULL', 'INNER', 'OUTER', 'CROSS'}
+        
+            for join in disabled_join:
+                if join.lower() in query.lower():
+                    return False, "Invalid JOIN clause"
             
             tokens = self._tokenize(query)
             
@@ -65,7 +68,6 @@ class QueryValidator:
             return False, f"Unhandled validation error: {str(e)}"
         
     def _validate_table_references(self, tokens: List[str]):
-        """Validates table references including JOINs and aliases"""
         if not tokens:
             raise Exception("Empty table reference")
             
@@ -107,9 +109,7 @@ class QueryValidator:
                     break
     
     def _validate_join_clause(self, tokens: List[str], start_pos: int) -> int:
-        """Validates JOIN clause and returns new position after JOIN"""
         current_pos = start_pos
-
         # Handle NATURAL JOIN
         if tokens[current_pos].upper() == 'NATURAL':
             if current_pos + 2 >= len(tokens):
@@ -174,7 +174,6 @@ class QueryValidator:
             raise Exception(f"Invalid JOIN type: {tokens[start_pos]}")
 
     def _validate_join_condition(self, condition: List[str]):
-        """Validates the ON condition of a JOIN"""
         if len(condition) != 3:
             raise Exception(f"Invalid JOIN condition: {' '.join(condition)}")
             
@@ -184,12 +183,9 @@ class QueryValidator:
             parts = token.split('.')
             if len(parts) != 2 or not all(self._validate_identifier(part) for part in parts):
                 raise Exception(f"Invalid column reference in JOIN condition: {token}")
-                
-        if condition[1] != '=':
-            raise Exception("JOIN condition must use equals operator")
+          
 
     def _validate_set_clause(self, tokens: List[str]):
-        """Validates SET clause in UPDATE statement"""
         if not tokens or len(tokens) < 3:
             raise Exception("Invalid SET clause")
             
@@ -215,7 +211,6 @@ class QueryValidator:
                 raise Exception("Invalid consecutive operators in SET expression")
 
     def _identify_query_type(self, token: str) -> QueryType:
-        """Identifies the type of query from the first token"""
         token_upper = token.upper()
         if token_upper == "SELECT":
             return QueryType.SELECT
@@ -228,13 +223,11 @@ class QueryValidator:
         return QueryType.UNKNOWN
 
     def _tokenize(self, query: str) -> List[str]:
-        """
-        Tokenize the query, preserving string literals and handling special characters
-        """
         tokens = []
         current_token = ''
         in_string = False
         
+
         i = 0
         while i < len(query):
             char = query[i]
@@ -285,7 +278,6 @@ class QueryValidator:
             
         return [token.strip() for token in tokens if token.strip()]
     def _validate_select_query(self, tokens: List[str]):
-        """Validates SELECT query syntax and structure"""
         if len(tokens) < 4:  
             raise Exception("Invalid SELECT query structure")
             
@@ -356,7 +348,6 @@ class QueryValidator:
                 raise Exception("Invalid LIMIT value")
 
     def _validate_column_list(self, tokens: List[str]):
-        """Validates a list of column specifications"""
         if not tokens:
             raise Exception("Empty column list")
             
@@ -391,7 +382,6 @@ class QueryValidator:
         if expect_column and tokens:
             raise Exception("Column list ends with comma")
     def _validate_where_clause(self, tokens: List[str]):
-        """Validates WHERE clause conditions with support for parentheses"""
         if not tokens:
             raise Exception("Empty WHERE clause")
         
@@ -460,7 +450,6 @@ class QueryValidator:
             raise Exception("WHERE clause ends with logical operator")
 
     def _validate_update_query(self, tokens: List[str]):
-        """Validates UPDATE query syntax and structure"""
         if len(tokens) < 4: 
             raise Exception("Invalid UPDATE query structure")
             
@@ -488,7 +477,6 @@ class QueryValidator:
             self._validate_where_clause(where_clause)
 
     def _validate_order_by_clause(self, tokens: List[str]):
-        """Validates ORDER BY clause"""
         if not tokens:
             raise Exception("Empty ORDER BY clause")
             
@@ -507,40 +495,31 @@ class QueryValidator:
                 raise Exception("Extra terms after ASC/DESC in ORDER BY")
 
     def _validate_begin_transaction(self, tokens: List[str]):
-        """Validates BEGIN TRANSACTION syntax"""
         if len(tokens) != 2 or tokens[0].upper() != 'BEGIN' or tokens[1].upper() != 'TRANSACTION':
             raise Exception("Invalid BEGIN TRANSACTION syntax")
 
     def _validate_commit(self, tokens: List[str]):
-        """Validates COMMIT syntax"""
         if len(tokens) != 1 or tokens[0].upper() != 'COMMIT':
             raise Exception("Invalid COMMIT syntax")
 
     def _find_keyword_position(self, tokens: List[str], keyword: str) -> int:
-        """Finds position of a required keyword in tokens list"""
         for i, token in enumerate(tokens):
             if token.upper() == keyword:
                 return i
         raise Exception(f"Missing {keyword} clause")
 
     def _find_keyword_position_optional(self, tokens: List[str], keyword: str) -> int:
-        """Finds position of an optional keyword in tokens list"""
         for i, token in enumerate(tokens):
             if token.upper() == keyword:
                 return i
         return -1
 
     def _validate_identifier(self, identifier: str) -> bool:
-        """
-        Validates an identifier (table name, column name, alias).
-        """
         return bool(re.match(self.identifier_pattern, identifier))
 
 
     def _is_number(self, value: str) -> bool:
-        """Checks if a string represents a valid number"""
         return bool(re.match(self.number_pattern, value))
 
     def _is_string_literal(self, value: str) -> bool:
-        """Checks if a string is a valid string literal (quoted)"""
         return bool(re.match(self.string_literal_pattern, value))
