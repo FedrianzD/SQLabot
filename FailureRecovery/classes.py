@@ -54,7 +54,7 @@ class Block:
 class FailureRecovery:
     ### CONSTRUCTOR
     def __init__(
-        self, max_buffer_size=1000, max_log_buffer_size=1000, log_file="log.dat"
+        self, max_buffer_size=1000, max_log_buffer_size=1000, log_file="log.dat", storage_manager_engine = None
     ):
         self.buffer: List[Block] = []
         self.__max_buffer_size = max_buffer_size
@@ -65,6 +65,7 @@ class FailureRecovery:
         self.__save_load_lock = Lock()
         self.__log_lock = Lock()
         self.__initialize_log_file()
+        self.storage_manager_engine: StorageEngine = storage_manager_engine
 
     ### LOAD, WRITE, AND SAVE LOGS
     def __initialize_log_file(self):
@@ -108,9 +109,17 @@ class FailureRecovery:
             self.__log_buffer.append(log)
             if len(self.__log_buffer) >= self.__max_log_buffer_size:
                 self.__save_log_buffer()
+    
+    def __save_buffer(self):
+        for block in self.buffer:
+            if block.is_updated:
+                filename, block_number = block.key.split("@")
+                self.storage_manager_engine._write_block(
+                    filename, block_number, block.block
+                )
 
     # TODO: add thread-safe checkpoint
-    def __save_checkpoint(self, storage_manager: StorageEngine) -> None:
+    def __save_checkpoint(self) -> None:
         # save log buffer
         # set the last log (if exists) as the checkpoint
         log_buffer_len = len(self.__log_buffer)
@@ -119,11 +128,7 @@ class FailureRecovery:
         self.__save_log_buffer()
 
         # save buffer
-        self.__save_buffer()  # TODO: implement this function or just pass it to storage manager
-        storage_manager.write_checkpoint(
-            self.buffer
-        )  # TODO: use storage manager implementation
-        self.buffer.clear()
+        self.__save_buffer()
         print("Checkpoint has been saved")
 
     ### RECOVERY-RELATED FUNCTIONS
@@ -143,7 +148,7 @@ class FailureRecovery:
         return matches_id and matches_time
 
     def __process_log_entry(
-        self, storage_manager: StorageEngine, log_entry: LogEntry
+        self, log_entry: LogEntry
     ) -> None:
         """Reverts a log entry change in the storage manager."""
         try:
@@ -165,7 +170,7 @@ class FailureRecovery:
             for key, value in log_entry.primary_key:
                 primary_keys.append(Condition(key, "=", value))
 
-            storage_manager.write_block(
+            self.storage_manager_engine.write_block(
                 DataWrite(
                     log_entry.table,
                     [log_entry.field],
@@ -178,7 +183,6 @@ class FailureRecovery:
 
     def __process_log_buffer(
         self,
-        storage_manager: StorageEngine,
         log_buffer: List[LogEntry],
         criteria: RecoverCriteria,
     ) -> ProcessLogEnum:
@@ -203,7 +207,7 @@ class FailureRecovery:
             idx -= 1
         # process the log entries
         for log_entry in processed_log:
-            self.__process_log_entry(storage_manager, log_entry)
+            self.__process_log_entry(log_entry)
         return (
             ProcessLogEnum.FOUND
             if idx >= 0 and log_buffer[idx].action == ActionEnum.START
@@ -211,16 +215,16 @@ class FailureRecovery:
         )
 
     def recover(
-        self, storage_manager: StorageEngine, criteria: RecoverCriteria
+        self, criteria: RecoverCriteria
     ) -> None:
         """Performs recovery based on the given criteria."""
         is_found = self.__process_log_buffer(
-            storage_manager, self.__log_buffer, criteria
+            self.storage_manager_engine, self.__log_buffer, criteria
         )
         # read logs from file
         if is_found == ProcessLogEnum.NOT_FOUND:
             logs = self.load_log_buffer()
-            is_found = self.__process_log_buffer(storage_manager, logs, criteria)
+            is_found = self.__process_log_buffer(self.storage_manager_engine, logs, criteria)
 
         if is_found == ProcessLogEnum.FAIL:
             print("This transaction has been commited or aborted")
@@ -237,7 +241,7 @@ class FailureRecovery:
         else:
             print("No start found")
 
-    def recover_system(self, storage_manager: StorageEngine) -> None:
+    def recover_system(self) -> None:
         """
         Perform system recovery using redo and undo phases.
         """
@@ -282,7 +286,7 @@ class FailureRecovery:
                     for key, value in log_entry.primary_key:
                         primary_keys.append(Condition(key, "=", value))
                     # redo the operation
-                    storage_manager.write_block(
+                    self.storage_manager_engine.write_block(
                         DataWrite(
                             log_entry.table,
                             [log_entry.field],
@@ -307,7 +311,7 @@ class FailureRecovery:
                         for key, value in log_entry.primary_key:
                             primary_keys.append(Condition(key, "=", value))
                         # undo the update
-                        storage_manager.write_block(
+                        self.storage_manager_engine.write_block(
                             DataWrite(
                                 log_entry.table,
                                 [log_entry.field],
@@ -350,13 +354,13 @@ class FailureRecovery:
             print("System recovery completed successfully.")
 
     ### BUFFER-RELATED FUNCTIONS
-    def get_buffer(self, storage_manager: StorageEngine) -> List[Block]:
+    def get_buffer(self) -> any:
         if len(self.buffer) >= self.__max_buffer_size:
-            self.__save_checkpoint(storage_manager)
+            self.__save_checkpoint()
         return self.buffer
 
     def put_in_buffer(
-        self, key: str, block: any, storage_manager: StorageEngine
+        self, key: str, block: any
     ) -> None:
         new_block = Block(key, block, time.time(), False)
 
@@ -381,7 +385,7 @@ class FailureRecovery:
 
         if self.buffer[lru_idx].is_updated:
             filename, block_number = self.buffer[lru_idx].key.split("@")
-            storage_manager._write_block(
+            self.storage_manager_engine._write_block(
                 filename, block_number, self.buffer[lru_idx].block
             )
 
