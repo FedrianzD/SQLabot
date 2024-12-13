@@ -77,7 +77,7 @@ class StorageEngine:
     ALLOCATION_TABLE_SIZE = 1024
     NUM_BUCKETS = 8
     
-    def __init__(self, path_data):
+    def __init__(self, path_data: str = "data.dat"):
         self.path_data = path_data
         self.metadata = self._get_block(self.path_data, 1)
 
@@ -110,7 +110,26 @@ class StorageEngine:
     def read_block(self, data_retrieval: DataRetrieval) -> List[Row]:
         # rows = [db[table]['rows'] for table in data_retrieval.table][0]
         # rows = self._load_table(data_retrieval.table[0])
-        rows = self._get_all_table_rows(self.path_data, data_retrieval.table[0])
+        table_name = data_retrieval.table[0]
+
+        indexed_columns = [col for col, _ in self.metadata.get(table_name, {}).get('column_index', {}).items()]
+        indexed_conditions = [
+            condition for condition in data_retrieval.conditions if condition.column in indexed_columns
+        ]
+
+        # If there are indexed conditions, use _get_rows_using_index
+        rows = []
+        if indexed_conditions:
+            for condition in indexed_conditions:
+                index_rows = self._get_rows_using_index(
+                    table_name=table_name,
+                    column_name=condition.column,
+                    conditions=[condition]
+                )
+                rows.extend(index_rows)
+        else:
+            rows = self._get_all_table_rows(self.path_data, table_name)
+
         res = []
 
         for row in rows:
@@ -137,7 +156,6 @@ class StorageEngine:
                 if(len(data_retrieval.column)>0):
                     row = {col: row.get(col) for col in data_retrieval.column}
                 res.append(Row(row))
-
 
         return res
 
@@ -273,6 +291,8 @@ class StorageEngine:
         return affected_rows
     
     def delete_block(self, table_name: str, conditions: List[Condition]):
+
+
         rows = self._get_all_table_rows(self.path_data, table_name)
         columns = self.column_interpreter(table_name)
         updated_rows = []
