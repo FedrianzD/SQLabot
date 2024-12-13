@@ -3,7 +3,7 @@ from enum import Enum
 import os
 from StorageManager.classes import StorageEngine, DataWrite, Condition
 import pickle
-from typing import List, Optional
+from typing import List, Optional, Dict
 from datetime import datetime
 import time
 from threading import Lock
@@ -34,7 +34,7 @@ class LogEntry:
     transaction_id: int
     action: ActionEnum
     table: Optional[str] = None
-    primary_key: Optional[any] = None
+    primary_key: Optional[Dict[str, any]] = None
     field: Optional[any] = None
     old_value: Optional[any] = None
     new_value: Optional[any] = None
@@ -142,8 +142,6 @@ class FailureRecovery:
         )
         return matches_id and matches_time
 
-    # TODO: change the write_block condition to write based on the primary key(s)
-    #       will be communicated with the storage manager team
     def __process_log_entry(
         self, storage_manager: StorageEngine, log_entry: LogEntry
     ) -> None:
@@ -163,11 +161,15 @@ class FailureRecovery:
             self.write_log(reversed_log)
 
             # apply the revert in the storage manager
+            primary_keys = []
+            for key, value in log_entry.primary_key:
+                primary_keys.append(Condition(key, "=", value))
+
             storage_manager.write_block(
                 DataWrite(
                     log_entry.table,
                     [log_entry.field],
-                    [Condition("PK", log_entry.primary_key)],
+                    primary_keys,
                     [log_entry.old_value],
                 )
             )
@@ -235,7 +237,6 @@ class FailureRecovery:
         else:
             print("No start found")
 
-    # TODO: change the write_block condition to write based on the primary key(s)
     def recover_system(self, storage_manager: StorageEngine) -> None:
         """
         Perform system recovery using redo and undo phases.
@@ -277,12 +278,15 @@ class FailureRecovery:
         for log_entry in logs[idx + 1 :]:
             try:
                 if log_entry.action == ActionEnum.UPDATE:
+                    primary_keys = []
+                    for key, value in log_entry.primary_key:
+                        primary_keys.append(Condition(key, "=", value))
                     # redo the operation
                     storage_manager.write_block(
                         DataWrite(
                             log_entry.table,
                             [log_entry.field],
-                            [Condition("PK", log_entry.primary_key)],
+                            primary_keys,
                             [log_entry.new_value],
                         )
                     )
@@ -299,12 +303,15 @@ class FailureRecovery:
             try:
                 if log_entry.transaction_id in undo_list:
                     if log_entry.action == ActionEnum.UPDATE:
+                        primary_keys = []
+                        for key, value in log_entry.primary_key:
+                            primary_keys.append(Condition(key, "=", value))
                         # undo the update
                         storage_manager.write_block(
                             DataWrite(
                                 log_entry.table,
                                 [log_entry.field],
-                                [Condition("PK", log_entry.primary_key)],
+                                primary_keys,
                                 [log_entry.old_value],
                             )
                         )
@@ -374,14 +381,14 @@ class FailureRecovery:
 
         if self.buffer[lru_idx].is_updated:
             filename, block_number = self.buffer[lru_idx].key.split("@")
-            storage_manager.write_block(
+            storage_manager._write_block(
                 filename, block_number, self.buffer[lru_idx].block
             )
 
         self.buffer[lru_idx] = new_block
 
     def get_from_buffer(self, key):
-        for i, existing_block in enumerate(self.buffer):
+        for _, existing_block in enumerate(self.buffer):
             if existing_block.key == key:
                 existing_block.last_used = time.time()
                 return existing_block.block

@@ -4,7 +4,6 @@ import pickle
 import hashlib
 from typing import List, Dict, Union, TypeVar, Generic
 # import FailureRecovery
-import json
 
 T = TypeVar('T')
 
@@ -133,12 +132,13 @@ class StorageEngine:
         else:
             rows = self._get_all_table_rows(self.path_data, table_name)
 
-        res = []
+        columns_idx_map = self.column_interpreter(table_name)
 
+        res = []
         for row in rows:
             if self._evaluate(table_name, remaining_conditions, row):
                 if len(data_retrieval.column) > 0:
-                    col_indices = [self.__get_column_index(table_name, col) for col in data_retrieval.column]
+                    col_indices = [columns_idx_map[col] for col in data_retrieval.column]
                     row_dict = {col: row[idx] for col, idx in zip(data_retrieval.column, col_indices)}
                 else:
                     column_names = [col[0] for col in self.metadata[table_name]['columns']]
@@ -179,17 +179,13 @@ class StorageEngine:
             elif (cond.operator == '<='):
                 passing = passing and (row[cond.column] <= cond.operand)
         return passing
-
-    def __get_column_index(self, table_name, column_name):
-        for i, column in enumerate(self.metadata[table_name]['columns']):
-            if column[0] == column_name:
-                return i
     
     def _evaluate(self, table_name: str, conditions: List[Condition], row: tuple) -> bool:
+        columns_idx_map = self.column_interpreter(table_name)
         passing = True
         for cond in conditions:
             # Get the index of the column in the row
-            col_idx = self.__get_column_index(table_name, cond.column)
+            col_idx = columns_idx_map[cond.column]
 
             value = row[col_idx]
             if cond.operator == '=':
@@ -279,8 +275,6 @@ class StorageEngine:
         return affected_rows
     
     def delete_block(self, table_name: str, conditions: List[Condition]):
-
-
         rows = self._get_all_table_rows(self.path_data, table_name)
         columns = self.column_interpreter(table_name)
         updated_rows = []
@@ -489,7 +483,7 @@ class StorageEngine:
         return -1
 
     def column_interpreter(self, table_name):
-        columns = {el[0]:index for el,index in self.metadata[table_name]["columns"]}
+        columns = {el[0]:index for index, el in enumerate(self.metadata[table_name]["columns"])}
         return columns
 
     def _get_all_table_rows(self, file_name: str, table_name: str):
@@ -605,6 +599,8 @@ class StorageEngine:
             block_rows = self._get_block(self.path_data, block_num)
             for row_idx in row_indices:
                 results.append(block_rows[row_idx])
+
+        return results
 
 
     def _search_index(self, table_name: str, column_name: str, value):
