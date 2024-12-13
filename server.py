@@ -2,7 +2,7 @@ import socket
 import threading
 import queue
 import json
-from QueryOptimizer.ParseEngine import OptimizationEngine
+from QueryOptimizer.ParseEngine import ParseEngine
 from QueryProcessor.classes import QueryProcessor
 from StorageManager.classes import StorageEngine
 from ConcurrencyControlManager.classes import ConcurrencyControlManager
@@ -10,7 +10,7 @@ from ConcurrencyControlManager.classes import ConcurrencyControlManager
 class SQLabot:
     def __init__(self):
         self.queryProcessor = QueryProcessor()
-        self.queryOptimizer = OptimizationEngine()
+        self.queryOptimizer = ParseEngine()
         self.concurrencyControlManager = ConcurrencyControlManager()
         self.storageManager = StorageEngine()
 
