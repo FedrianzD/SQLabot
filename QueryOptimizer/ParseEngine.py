@@ -378,6 +378,7 @@ class ParseEngine:
         Traverses the query tree and resolves bare attributes in SELECT and JOIN nodes
         by adding appropriate table prefixes based on schema information. Transform NATURAL JOIN to JOIN with the same attribute of two tables. Also check if table name and attribute name is valid.
         """
+        print("Ini tabel", tables)
         def validate_table(table_name: str):
             """Validate if table exists in schema"""
             if table_name not in tables:

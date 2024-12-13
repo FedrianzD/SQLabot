@@ -1,3 +1,10 @@
+import sys
+import os
+# Add the project root directory to the Python path
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from QueryProcessor.classes import QueryProcessor, Row, Rows, ExecutionResult
+
 import unittest
 from unittest.mock import Mock, patch
 from QueryProcessor.classes import QueryProcessor, Row, Rows, ExecutionResult
@@ -170,7 +177,7 @@ class TestQueryProcessor(unittest.TestCase):
 
     # def test_read_tree(self):
     #     query_optimizer = ParseEngine()
-    #     query = "SELECT student.id FROM student WHERE student.student_id = 1;"
+    #     query = "SELECT Student.StudentID FROM Student WHERE student.StudentID = 1;"
     #     query_tree = query_optimizer.parse_query(query)
     #     result = self.query_processor.read_tree(query_tree)
     #     print(result)

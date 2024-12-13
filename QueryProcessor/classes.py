@@ -118,6 +118,7 @@ class QueryProcessor:
         # print(dict)
     def condition_node_to_string(self, node: ConditionNode) -> str:
         if isinstance(node, ConditionLeaf):
+            print(node.condition)
             return node.condition
         elif isinstance(node, ConditionOperator):
             left_str = self.condition_node_to_string(node.left)
