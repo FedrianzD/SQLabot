@@ -6,12 +6,13 @@ from StorageManager.classes import StorageEngine, Statistic
 from .QueryTree import QueryTree
 from .Nodes import NodeType, ConditionNode, ConditionLeaf, ConditionOperator
 from .CostUtils import CostUtils
+
 class CostEngine:
-    def __init__(self):
-        self.storage_engine = StorageEngine()
-        self.size_estimator = SizeEstimator(self.storage_engine)
+    def __init__(self, storage_engine: Optional[StorageEngine] = None, stats_cache: Optional[Dict[str, Statistic]] = None):
+        self.storage_engine = storage_engine or StorageEngine()
         self.cost_calculator = CostCalculator()
-        self._stats_cache: Dict[str, Statistic] = {}
+        self._stats_cache = stats_cache or {}
+        self.size_estimator = SizeEstimator(storage_engine=self.storage_engine, stats_cache=self._stats_cache)
 
     # ! THIS IS MAIN FUNCTION WILL BE CALLED
     def get_cost(self, query_tree: QueryTree) -> float:
