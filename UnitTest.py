@@ -3,6 +3,7 @@ from unittest.mock import Mock, patch
 from QueryProcessor.classes import QueryProcessor, Row, Rows, ExecutionResult
 from QueryOptimizer.Nodes import ConditionLeaf, ConditionOperator
 from QueryOptimizer.QueryTree import QueryTree
+from QueryOptimizer.ParseEngine import ParseEngine
 from StorageManager.classes import DataRetrieval, DataWrite, Condition
 import json
 
@@ -107,21 +108,20 @@ class TestQueryProcessor(unittest.TestCase):
     def test_nested_loop_join_with_schema(self):
         """Test nested loop join using the student-course relationship"""
         # Get sample data
-        students = self.test_data['student'][:2]  # First two students
-        courses = self.test_data['course'][:2]    # First two courses
+        attends = self.test_data['attends'] # First two students
+        courses = self.test_data['course']    # First two courses
         
         result = self.query_processor.nested_loop_join(
-            students, courses, "student.student_id", "course.course_id"
+            courses, attends, "attends.course_id", "course.course_id"
         )
         
         # Verify the join results
         self.assertIsInstance(result, list)
         for row in result:
             self.assertIsInstance(row, Row)
-            self.assertTrue('student_id' in row.data)
             self.assertTrue('course_id' in row.data)
-            self.assertTrue('fullname' in row.data)
             self.assertTrue('coursename' in row.data)
+            self.assertTrue('description' in row.data)
 
     def test_hash_join_with_schema(self):
         """Test hash join using student-attends relationship"""
@@ -131,9 +131,6 @@ class TestQueryProcessor(unittest.TestCase):
         result = self.query_processor.hash_join(
             students, attends, "student.student_id", "attends.student_id"
         )
-
-        for data in result:
-            print(json.dumps(data.data, indent=2))
         
         # Verify join results
         self.assertIsInstance(result, list)
@@ -146,12 +143,12 @@ class TestQueryProcessor(unittest.TestCase):
 
     def test_cartesian_with_schema(self):
         """Test cartesian product using actual schema tables"""
-        students = self.test_data['student'][:2]  # First two students
-        courses = self.test_data['course'][:2]    # First two courses
+        students = self.test_data['student']  # First two students
+        courses = self.test_data['course']   # First two courses
         
         result = self.query_processor.cartesian(students, courses)
         
-        self.assertEqual(len(result), 4)
+        self.assertEqual(len(result), 9)
         for row in result:
             self.assertTrue('student_id' in row.data)
             self.assertTrue('course_id' in row.data)
@@ -170,6 +167,13 @@ class TestQueryProcessor(unittest.TestCase):
         for input_val, expected in test_cases:
             result = self.query_processor.convert_value(input_val)
             self.assertEqual(result, expected)
+
+    def test_read_tree(self):
+        query_optimizer = ParseEngine()
+        query = "SELECT * FROM student WHERE student_id = 1"
+        query_tree = query_optimizer.parse_query(query)
+        result = self.query_processor.read_tree(query_tree)
+        print(result)
 
 if __name__ == '__main__':
     unittest.main()

@@ -57,7 +57,6 @@ class QueryProcessor:
                 if left.data[onLeft] == right.data[onRight]:
                     joined = {**left.data, **right.data}
                     result.append(Row(joined))
-
         return (result)
     
     def hash_join(self, rowsLeft, rowsRight, attLeft, attRight):
