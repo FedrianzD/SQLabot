@@ -163,6 +163,38 @@ class StorageEngine:
             elif (cond.operator == '<='):
                 passing = passing and (row[cond.column] <= cond.operand)
         return passing
+
+    def __get_column_index(self, table_name, column_name):
+        for i, column in enumerate(self.metadata[table_name]['columns']):
+            if column[0] == column_name:
+                return i
+    
+    def _evaluate(self, table_name: str, conditions: List[Condition], row: dict):
+        passing = True
+        for cond in conditions:
+            # Get the index of the column in the row
+            col_idx = self.__get_column_index(table_name, cond.column)
+
+            # Compare the value in the row at col_idx with the condition's operand
+            value = row[col_idx]
+            if cond.operator == '=':
+                passing = passing and (value == cond.operand)
+            elif cond.operator == '<>':
+                passing = passing and (value != cond.operand)
+            elif cond.operator == '>':
+                passing = passing and (value > cond.operand)
+            elif cond.operator == '>=':
+                passing = passing and (value >= cond.operand)
+            elif cond.operator == '<':
+                passing = passing and (value < cond.operand)
+            elif cond.operator == '<=':
+                passing = passing and (value <= cond.operand)
+
+            # Exit early if a condition fails
+            if not passing:
+                break
+
+        return passing
         
     def get_all_primary_values(self, db, table, keys):
         return set([tuple([row[key] for key in keys]) for row in db[table]['rows']])
@@ -499,32 +531,67 @@ class StorageEngine:
 
         return blocks_dict
 
-    def _insert_index(self, table_name: str, column_name: str,  block_num: int, row_idx: int, value):
+    def _insert_index(self, table_name: str, column_name: str, block_num: int, row_idx: int, value):
+        """
+        Insert one row to the index
+        """
         file_name = self.__get_index_file_name(table_name, column_name)
 
         bucket = self._hash(value)
-        next_block = bucket + 1
-
-        while (next_block != -1):
-            current_block = next_block
-            next_block = self._get_next_block(file_name, current_block)
-
-        rows = self._get_block(file_name, current_block)
+        current_block = bucket + 1
 
         new_entry = (value, block_num, row_idx)
-        appended_rows = rows.append(new_entry)
 
-        if (len(pickle.dumps(appended_rows)) > StorageEngine.BLOCK_SIZE):
-            prev_block = current_block
+        while current_block != -1:
+            rows = self._get_block(file_name, current_block)
 
-            current_block = self._get_free_block(file_name)
-            self._allocate_block(file_name, current_block, prev_block)
+            # Check if the current block has enough space
+            temp_rows = rows + [new_entry]
+            if len(pickle.dumps(temp_rows)) <= StorageEngine.BLOCK_SIZE:
+                # if has enough space
+                rows.append(new_entry)
+                self._set_block(file_name, current_block, rows)
+                return
 
-            self._set_block(file_name, current_block, new_entry)
-        else:
-            self._set_block(file_name, current_block, appended_rows)
+            next_block = self._get_next_block(file_name, current_block)
+            if next_block == -1:
+                break
+            current_block = next_block
 
-        return
+        # If no suitable block was found, allocate a new block
+        new_block = self._get_free_block(file_name)
+        self._allocate_block(file_name, new_block, current_block)
+        self._set_block(file_name, new_block, [new_entry])
+    
+    def _get_rows_using_index(self, table_name: str, column_name: str, conditions: List[Condition]):
+        """
+        This conditions input must only contain Condition object that have the same column as the specified column_name
+        Returns: the row pairs that satisfy the conditions
+        """
+        file_name = self.__get_index_file_name(table_name, column_name)
+
+        rows_block_num_and_row_idx = {}
+
+        current_block = 1 
+        while (current_block == -1):
+            rows = self._get_block(file_name, current_block)
+
+            for row in rows:
+                if self._evaluate(table_name, conditions, row):
+                    block_num = row[1]
+                    row_idx = row[2]
+                    if block_num not in rows_block_num_and_row_idx:
+                        rows_block_num_and_row_idx[block_num] = []
+                    rows_block_num_and_row_idx[block_num].append(row_idx)
+
+            current_block = self._get_next_block(file_name, current_block)
+
+        results = []
+        for block_num, row_indices in rows_block_num_and_row_idx.items():
+            block_rows = self._get_block(self.path_data, block_num)
+            for row_idx in row_indices:
+                results.append(block_rows[row_idx])
+
 
     def _search_index(self, table_name: str, column_name: str, value):
         file_name = self.__get_index_file_name(table_name, column_name)
