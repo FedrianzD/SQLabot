@@ -162,6 +162,38 @@ class StorageEngine:
             elif (cond.operator == '<='):
                 passing = passing and (row[cond.column] <= cond.operand)
         return passing
+
+    def __get_column_index(self, table_name, column_name):
+        for i, column in enumerate(self.metadata[table_name]['columns']):
+            if column[0] == column_name:
+                return i
+    
+    def _evaluate(self, table_name: str, conditions: List[Condition], row: dict):
+        passing = True
+        for cond in conditions:
+            # Get the index of the column in the row
+            col_idx = self.__get_column_index(table_name, cond.column)
+
+            # Compare the value in the row at col_idx with the condition's operand
+            value = row[col_idx]
+            if cond.operator == '=':
+                passing = passing and (value == cond.operand)
+            elif cond.operator == '<>':
+                passing = passing and (value != cond.operand)
+            elif cond.operator == '>':
+                passing = passing and (value > cond.operand)
+            elif cond.operator == '>=':
+                passing = passing and (value >= cond.operand)
+            elif cond.operator == '<':
+                passing = passing and (value < cond.operand)
+            elif cond.operator == '<=':
+                passing = passing and (value <= cond.operand)
+
+            # Exit early if a condition fails
+            if not passing:
+                break
+
+        return passing
         
     def get_all_primary_values(self, db, table, keys):
         return set([tuple([row[key] for key in keys]) for row in db[table]['rows']])
@@ -521,6 +553,36 @@ class StorageEngine:
             self._set_block(file_name, current_block, appended_rows)
 
         return
+    
+    def _get_rows_using_index(self, table_name: str, column_name: str, conditions: List[Condition]):
+        """
+        This conditions input must only contain Condition object that have the same column as the specified column_name
+        Returns: the row pairs that satisfy the conditions
+        """
+        file_name = self.__get_index_file_name(table_name, column_name)
+
+        rows_block_num_and_row_idx = {}
+
+        current_block = 1 
+        while (current_block == -1):
+            rows = self._get_block(file_name, current_block)
+
+            for row in rows:
+                if self._evaluate(table_name, conditions, row):
+                    block_num = row[1]
+                    row_idx = row[2]
+                    if block_num not in rows_block_num_and_row_idx:
+                        rows_block_num_and_row_idx[block_num] = []
+                    rows_block_num_and_row_idx[block_num].append(row_idx)
+
+            current_block = self._get_next_block(file_name, current_block)
+
+        results = []
+        for block_num, row_indices in rows_block_num_and_row_idx.items():
+            block_rows = self._get_block(self.path_data, block_num)
+            for row_idx in row_indices:
+                results.append(block_rows[row_idx])
+
 
     def _search_index(self, table_name: str, column_name: str, value):
         file_name = self.__get_index_file_name(table_name, column_name)
