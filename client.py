@@ -2,7 +2,8 @@ import socket
 
 def format_response(response):
     try:
-        rows = eval(response)
+        print(response)
+        rows = eval(response)['data']
         if isinstance(rows, list) and len(rows) > 0 and isinstance(rows[0], dict):
             headers = rows[0].keys()
             values = [list(row.values()) for row in rows]

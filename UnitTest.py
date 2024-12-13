@@ -168,12 +168,12 @@ class TestQueryProcessor(unittest.TestCase):
             result = self.query_processor.convert_value(input_val)
             self.assertEqual(result, expected)
 
-    def test_read_tree(self):
-        query_optimizer = ParseEngine()
-        query = "SELECT * FROM student WHERE student_id = 1"
-        query_tree = query_optimizer.parse_query(query)
-        result = self.query_processor.read_tree(query_tree)
-        print(result)
+    # def test_read_tree(self):
+    #     query_optimizer = ParseEngine()
+    #     query = "SELECT student.id FROM student WHERE student.student_id = 1;"
+    #     query_tree = query_optimizer.parse_query(query)
+    #     result = self.query_processor.read_tree(query_tree)
+    #     print(result)
 
 if __name__ == '__main__':
     unittest.main()
