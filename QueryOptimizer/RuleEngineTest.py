@@ -1,3 +1,6 @@
+from .RuleEngine import RuleEngine
+from .QueryTree import QueryTree
+from .ParsedQuery import ParsedQuery
 from RuleEngine import RuleEngine
 from QueryTree import QueryTree
 from ParsedQuery import ParsedQuery

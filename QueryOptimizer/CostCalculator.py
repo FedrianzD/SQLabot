@@ -1,8 +1,8 @@
 import math
 from typing import Optional
-from CostTypes import IndexType, SelectionType, JoinMethod
+from .CostTypes import IndexType, SelectionType, JoinMethod
 from StorageManager.classes import Statistic
-from CostUtils import CostUtils
+from .CostUtils import CostUtils
 
 class CostCalculator:
     def __init__(self):

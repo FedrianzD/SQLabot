@@ -1,10 +1,10 @@
 import math
 from typing import Dict, List
-from CostTypes import SizeEstimate
+from .CostTypes import SizeEstimate
 from StorageManager.classes import StorageEngine, Statistic
-from QueryTree import QueryTree
-from Nodes import ConditionNode, ConditionLeaf, ConditionOperator
-from CostUtils import CostUtils
+from .QueryTree import QueryTree
+from .Nodes import ConditionNode, ConditionLeaf, ConditionOperator
+from .CostUtils import CostUtils
 
 class SizeEstimator:
     def __init__(self, storage_engine: StorageEngine):

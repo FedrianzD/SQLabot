@@ -1,7 +1,8 @@
-from QueryTree import QueryTree
+from .QueryTree import QueryTree
+from .ParsedQuery import ParsedQuery
 
-from Nodes import ConditionNode, ConditionLeaf, ConditionOperator, NodeType
-from CostEngine import CostEngine
+from .Nodes import ConditionNode, ConditionLeaf, ConditionOperator, NodeType
+from .CostEngine import CostEngine
 
 
 class RuleEngine:

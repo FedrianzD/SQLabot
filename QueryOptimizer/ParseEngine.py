@@ -1,12 +1,12 @@
 import os
 import sys
 from typing import List, Optional
-from QueryTree import QueryTree
-from ParsedQuery import ParsedQuery
+from .QueryTree import QueryTree
+from .ParsedQuery import ParsedQuery
 from enum import Enum
-from Nodes import NodeType, ConditionNode, ConditionLeaf, ConditionOperator
-from QueryValidator import *
-from RuleEngine import RuleEngine
+from .Nodes import NodeType, ConditionNode, ConditionLeaf, ConditionOperator
+from .QueryValidator import *
+from .RuleEngine import RuleEngine
 
 class ParseEngine:
     def __init__(self):
@@ -587,26 +587,14 @@ class ParseEngine:
         
     def get_table_schemas(self):
         return {
-            'employee': {
-                'attributes': ['id', 'name', 'salary', 'dept_id', 'age', 'position'],
+            'Student': {
+                'attributes': ['StudentID', 'FullName', 'GPA'],
             },
-            'department': {
-                'attributes': ['id', 'name', 'location_id', 'budget'],
+            'Course': {
+                'attributes': ['CourseID', 'Year', 'CourseName', 'CourseDescription'],
             },
-            'location': {
-                'attributes': ['id', 'name', 'country', 'city'],
-            },
-            'project': {
-                'attributes': ['id', 'name', 'dept_id', 'budget', 'start_date', 'end_date'],
-            },
-            'salary_grade': {
-                'attributes': ['grade', 'min_salary', 'max_salary'],
-            },
-            'department_budget': {
-                'attributes': ['dept_id', 'year', 'quarter', 'amount'],
-            },
-            'employee_project': {
-                'attributes': ['employee_id', 'project_id', 'role', 'hours'],
+            'Attends': {
+                'attributes': ['StudentID', 'CourseID'],
             }
         }
     

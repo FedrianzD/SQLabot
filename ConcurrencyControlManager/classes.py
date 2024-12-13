@@ -37,12 +37,6 @@ class ItemTimestamp:
         self.read_timestamp: int = 0
         self.write_timestamp: int = 0
 
-    def __repr__(self):
-        return (
-            f"read_timestamp={self.read_timestamp}, "
-            f"write_timestamp={self.write_timestamp})"
-        )
-
 
 class Transaction:
     def __init__(self, state: str, timestamp: int, transaction_id: int):
@@ -71,12 +65,10 @@ class ConcurrencyControlManager:
             {}
         )  # Catet setiap lock (gatau mau bikin pake ini atau graph atau yang lain)
         self.lock = threading.Lock()  # untuk concurrency (pake self.lock)
-        self.global_timestamps: Dict[str, Dict[str, ItemTimestamp]] = (
-            {}
-        )  # Store per key-value timestamps
+        self.global_timestamps: Dict[int, ItemTimestamp] = {}  # Store per item timestamps
         self.timestamp_counter = 0  # timestamp
         self.transaction_counter = 0  # transaction counter
-        self.concurrency_control = "multiversion-timestamp"  # mechanism yang dipilih (bonus)
+        self.concurrency_control = "timestamp-based"  # mechanism yang dipilih (bonus)
         self.versions: List[Version] = (
             []
         )  # List of versions for multi-version timestamp ordering
@@ -99,21 +91,8 @@ class ConcurrencyControlManager:
             )
             return self.transaction_counter
 
-    def initialize_timestamps(self, rows: List[Row]):
-        for row in rows:
-            # Iterate through each key-value pair in the row data
-            for key, value in row.data.items():
-                if key not in self.global_timestamps:
-                    self.global_timestamps[key] = {}
-
-                if value not in self.global_timestamps[key]:
-                    # If not, initialize a new timestamp for this key-value pair
-                    self.global_timestamps[key][value] = ItemTimestamp()
-
-                print(
-                    f"Key: {key}, Value: {value}, Read TS={self.global_timestamps[key][value].read_timestamp}, "
-                    f"Write TS={self.global_timestamps[key][value].write_timestamp}"
-                )
+    def initialize_itemTimestamps(self, row):
+        self.global_timestamps[row.id] = ItemTimestamp()
 
     def log_object(self, object: Row, transaction_id: int):
         # with self.lock:
@@ -203,45 +182,40 @@ class ConcurrencyControlManager:
             # Map the action to the transaction ID
             self.mapping_action_by_transaction_id[transaction_id] = action
 
-            for key, value in object.data.items():
-                # Check if key-value pair exists in global_timestamps
+            if object.id not in self.global_timestamps:
+                self.initialize_itemTimestamps(object)
+
+            # Get the timestamp entry for the current key-value pair
+            timestamp_entry = self.global_timestamps[object.id]
+            transaction = self.transactions.get(transaction_id)
+
+            if action == Action.READ:
+                # Check if the transaction's timestamp is earlier than the last write timestamp
+                if transaction.timestamp < timestamp_entry.write_timestamp:
+                    # Abort transaction if the read is invalid
+                    self.end_transaction(transaction_id)
+                    return Response(allowed=False, transaction_id=transaction_id)
+
+                # Update the read timestamp for the key-value pair
+                timestamp_entry.read_timestamp = max(
+                    timestamp_entry.read_timestamp, transaction.timestamp
+                )
+                return Response(allowed=True, transaction_id=transaction_id)
+
+            elif action == Action.WRITE:
                 if (
-                    key not in self.global_timestamps
-                    or value not in self.global_timestamps[key]
+                    transaction.timestamp < timestamp_entry.read_timestamp
+                    or transaction.timestamp < timestamp_entry.write_timestamp
                 ):
-                    # If not, initialize timestamps for this key-value pair
-                    self.initialize_timestamps([object])
+                    # Kalau menerapkan Thomas Write Rule, OR yang kanan bisa dihapus,
+                    # tapi harus ngubah row transaksi ini dengan menghapus row WRITE yang bersangkutan (hapus = ignored write, daripada rollback)
+                    self.end_transaction(transaction_id)
+                    return Response(allowed=False, transaction_id=transaction_id)
 
-                # Get the timestamp entry for the current key-value pair
-                timestamp_entry = self.global_timestamps[key][value]
-                transaction = self.transactions.get(transaction_id)
-
-                if action == Action.READ:
-                    # Check if the transaction's timestamp is earlier than the last write timestamp
-                    if transaction.timestamp < timestamp_entry.write_timestamp:
-                        # Abort transaction if the read is invalid
-                        self.end_transaction(transaction_id)
-                        return Response(allowed=False, transaction_id=transaction_id)
-
-                    # Update the read timestamp for the key-value pair
-                    timestamp_entry.read_timestamp = max(
-                        timestamp_entry.read_timestamp, transaction.timestamp
-                    )
-                    return Response(allowed=True, transaction_id=transaction_id)
-
-                elif action == Action.WRITE:
-                    if (
-                        transaction.timestamp < timestamp_entry.read_timestamp
-                        or transaction.timestamp < timestamp_entry.write_timestamp
-                    ):
-                        # Kalau menerapkan Thomas Write Rule, OR yang kanan bisa dihapus,
-                        # tapi harus ngubah row transaksi ini dengan menghapus row WRITE yang bersangkutan (hapus = ignored write, daripada rollback)
-                        self.end_transaction(transaction_id)
-                        return Response(allowed=False, transaction_id=transaction_id)
-
-                    # Update the write timestamp for the key-value pair
-                    timestamp_entry.write_timestamp = transaction.timestamp
-                    return Response(allowed=True, transaction_id=transaction_id)
+                # Update the write timestamp for the key-value pair
+                timestamp_entry.write_timestamp = transaction.timestamp
+                return Response(allowed=True, transaction_id=transaction_id)
+        
         elif self.concurrency_control == "multiversion-timestamp":  # NOT TESTED YET
             if transaction_id not in self.transactions:
                 return Response(allowed=False, transaction_id=transaction_id)
@@ -336,14 +310,6 @@ class ConcurrencyControlManager:
             # Remove lock entry if it is no longer needed
             if not lock.read_locks and lock.write_lock is None:
                 del self.locks[object_id]
-
-        # Cleanup timestamp-based resources if applicable
-        if self.concurrency_control == "timestamp-based":
-            for object_id in self.transactions[transaction_id].objects:
-                if object_id in self.global_timestamps:
-                    # No explicit release needed, but you might log or reset transaction associations here if necessary
-                    # Perform any necessary cleanup or reset specific to timestamps
-                    del self.global_timestamps[object_id]
 
         # Remove the transaction from the mapping
         del self.transactions[transaction_id]

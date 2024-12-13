@@ -1,11 +1,11 @@
 from typing import Optional, List, Dict, Union
-from CostTypes import IndexType, JoinMethod, SelectionType, SizeEstimate
-from SizeEstimator import SizeEstimator
-from CostCalculator import CostCalculator
+from .CostTypes import IndexType, JoinMethod, SelectionType, SizeEstimate
+from .SizeEstimator import SizeEstimator
+from .CostCalculator import CostCalculator
 from StorageManager.classes import StorageEngine, Statistic  
-from QueryTree import QueryTree
-from Nodes import NodeType, ConditionNode, ConditionLeaf, ConditionOperator
-from CostUtils import CostUtils
+from .QueryTree import QueryTree
+from .Nodes import NodeType, ConditionNode, ConditionLeaf, ConditionOperator
+from .CostUtils import CostUtils
 class CostEngine:
     def __init__(self):
         self.storage_engine = StorageEngine()

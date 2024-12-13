@@ -1,6 +1,6 @@
 from typing import Union
 from StorageManager.classes import Statistic 
-from Nodes import ConditionNode, ConditionLeaf, ConditionOperator
+from .Nodes import ConditionNode, ConditionLeaf, ConditionOperator
 
 class CostUtils:
     DEFAULT_EQUALITY_SELECTIVITY = 1.0 / 10  # 10% for equality 
