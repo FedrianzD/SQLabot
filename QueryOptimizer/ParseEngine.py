@@ -110,8 +110,10 @@ class ParseEngine:
                 tables = self.get_table_schemas()
                 self.resolve_bare_attributes(tree, tables)
                 self.expand_star(ParsedQuery(query, tree), tables)
+                tree.print_tree()
+                newTree = self.rule_engine.apply_rules(tree)
                 # tree = self.rule_engine.apply_rules(tree)
-                return ParsedQuery(query, tree)
+                return ParsedQuery(query, newTree)
             
     def parse_update_statement(self) -> QueryTree:
         self.expect("UPDATE")
@@ -530,10 +532,10 @@ class ParseEngine:
                             if table not in available_tables:
                                 raise ValueError(f"Referenced table '{table}' is not in FROM clause")
                             validate_attribute(attr, table)
-                        else:
-                            table = find_attribute_table(attr, available_tables)
-                            if table:
-                                validate_attribute(attr, table)
+                        # else:
+                            # table = find_attribute_table(attr, available_tables)
+                            # if table:
+                            #     validate_attribute(attr, table)
 
                 if node.type == NodeType.NATURAL_JOIN.value:
                     transform_natural_join(node)
@@ -568,6 +570,9 @@ class ParseEngine:
 
     def expand_star(self, parsed_query: ParsedQuery, tables: dict):
         """Expand '*' in SELECT clause to all attributes of the tables in the query."""
+        if parsed_query.query_tree.type != NodeType.PROJECT.value:
+            for child in parsed_query.query_tree.childs:
+                self.expand_star(ParsedQuery(parsed_query.query, child), tables)
         query_tree = parsed_query.query_tree
         query_tables = parsed_query.tables
 
@@ -609,20 +614,15 @@ class ParseEngine:
 
     def example_query(self):
         queries = [
-            "SELECT id FROM employee;",
-            # "SELECT budget FROM employee NATURAL JOIN department WHERE employee.notValidAttr > 10;"
+            # "SELECT id FROM employee NATURAL JOIN department;",
+            "SELECT employee.id FROM employee NATURAL JOIN department ;"
         ]
         
         for query in queries:
             print(f"Query: {query}\n")
             parsed_query = engine.parse_query(query)
-            tables = engine.get_table_schemas()
-            print("\nResolved Query Tree:\n")
-            engine.resolve_bare_attributes(parsed_query.query_tree, tables)
-            engine.expand_star(parsed_query, tables)
             parsed_query.print_tree()
-            # new_query = self.rule_engine.push_selection_into_join(parsed_query.query_tree)
-            # new_query.print_tree()
+
 
 if __name__ == "__main__":
     engine = ParseEngine()
