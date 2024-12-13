@@ -191,7 +191,8 @@ class StorageEngine:
         for cond in conditions:
             # Get the index of the column in the row
             col_idx = columns_idx_map[cond.column]
-
+            if(self.metadata[table_name]["columns"][col_idx][1]=="int"):
+                cond.operand = int(cond.operand)
             value = row[col_idx]
             if cond.operator == '=':
                 passing = passing and (value == cond.operand)
@@ -227,7 +228,7 @@ class StorageEngine:
         affected_rows = 0
         tablecols = [item[0] for item in self.metadata[data_write.table]['columns']]
         primary_keys = [item[0] for item in self.metadata[data_write.table]['columns'] if item[2] == 'PK']
-        primary_idx = [i for i, item in self.metadata[data_write.table]['columns'] if item[2] == 'PK']
+        primary_idx = [i for i, item in enumerate(self.metadata[data_write.table]['columns']) if item[2] == 'PK']
 
         if (data_write.condition is None): # insert
             newrow = {}
