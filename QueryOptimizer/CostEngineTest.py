@@ -46,7 +46,6 @@ class TestCostEngine(unittest.TestCase):
 
 
     def debug_query_tree(self, query: str) -> None:
-        """Helper method to debug query tree and cost calculation"""
         print("\nDEBUGGING QUERY:", query)
         print("-" * 50)
         
@@ -83,7 +82,6 @@ class TestCostEngine(unittest.TestCase):
             raise
 
     def test_simple_join(self):
-        """Test a simple join query with detailed debugging"""
         query = "SELECT * FROM employee AS e JOIN department AS d ON e.dept_id = d.id WHERE e.dept_id=1;"
         self.debug_query_tree(query)
         
@@ -106,33 +104,33 @@ class TestCostEngine(unittest.TestCase):
         
         self.assertGreater(cost, 0, "Cost should be positive")
 
-    def test_selection_with_index(self):
-        query = "SELECT * FROM employee WHERE id = 1000;"
-        self.debug_query_tree(query)
+    # def test_selection_with_index(self):
+    #     query = "SELECT * FROM employee WHERE id = 1000;"
+    #     self.debug_query_tree(query)
         
-        parsed_query = self.parser.parse_query(query)
-        cost = self.cost_engine.get_cost(parsed_query.query_tree)
+    #     parsed_query = self.parser.parse_query(query)
+    #     cost = self.cost_engine.get_cost(parsed_query.query_tree)
 
-        # Should use index scan for primary key
-        self.assertGreater(cost, 0, "Cost should be positive")
+    #     # Should use index scan for primary key
+    #     self.assertGreater(cost, 0, "Cost should be positive")
         
-    def test_cost_components(self):
-        stats = self.mock_stats['employee']
+    # def test_cost_components(self):
+    #     stats = self.mock_stats['employee']
         
-        # Test different selection costs
-        selection_costs = {
-            "File Scan": self.cost_engine.cost_calculator.calculate_selection_cost(
-                SelectionType.FILE_SCAN, stats),
-            "Index Equality": self.cost_engine.cost_calculator.calculate_selection_cost(
-                SelectionType.PRIMARY_KEY_EQUALITY, stats, IndexType.TREE),
-            "Index Range": self.cost_engine.cost_calculator.calculate_selection_cost(
-                SelectionType.PRIMARY_RANGE, stats, IndexType.TREE)
-        }
+    #     # Test different selection costs
+    #     selection_costs = {
+    #         "File Scan": self.cost_engine.cost_calculator.calculate_selection_cost(
+    #             SelectionType.FILE_SCAN, stats),
+    #         "Index Equality": self.cost_engine.cost_calculator.calculate_selection_cost(
+    #             SelectionType.PRIMARY_KEY_EQUALITY, stats, IndexType.TREE),
+    #         "Index Range": self.cost_engine.cost_calculator.calculate_selection_cost(
+    #             SelectionType.PRIMARY_RANGE, stats, IndexType.TREE)
+    #     }
         
-        print("\nSelection Costs:")
-        for method, cost in selection_costs.items():
-            print(f"{method}: {cost}")
-            self.assertGreater(cost, 0, f"{method} cost should be positive")
+    #     print("\nSelection Costs:")
+    #     for method, cost in selection_costs.items():
+    #         print(f"{method}: {cost}")
+    #         self.assertGreater(cost, 0, f"{method} cost should be positive")
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

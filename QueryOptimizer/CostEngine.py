@@ -129,37 +129,118 @@ class CostEngine:
         if len(node.childs) != 2:
             print("Invalid number of children for JOIN")
             return 0
-
+        
         # Calculate the cost based on child statistics
         left_stats = getattr(node.childs[0], 'size_estimate', 
-                         self._get_table_stats(node.childs[0]))
+                        self._get_table_stats(node.childs[0]))
         right_stats = getattr(node.childs[1], 'size_estimate', 
-                          self._get_table_stats(node.childs[1]))
+                        self._get_table_stats(node.childs[1]))
         
         if not (left_stats and right_stats):
             print("Missing statistics for JOIN")
             return 0
 
-        join_attrs = self._extract_join_attributes(node.val)
+        # Handle complex join conditions
+        if isinstance(node.val, ConditionNode):
+            join_cost = self._calculate_condition_tree_cost_for_join(
+                node.val, left_stats, right_stats
+            )
 
-        size_estimate = self.size_estimator.estimate_join_size(
-            left_stats, right_stats, join_attrs
-        )
-        node.size_estimate = size_estimate
+        # Actually this else condition never hit because the node.val on JOIN is always a ConditionNode
+        else:
+            join_attrs = self._extract_join_attributes(node.val)
+            size_estimate = self.size_estimator.estimate_join_size(
+                left_stats, right_stats, join_attrs
+            )
+            node.size_estimate = size_estimate
 
-        has_index = self._has_index_for_join(join_attrs)
-        join_method = self._determine_best_join_method(
-            left_stats=left_stats,
-            right_stats=right_stats,
-            index_type=IndexType.HASH if has_index else None
-        )
+            has_index = self._has_index_for_join(join_attrs)
+            join_method = self._determine_best_join_method(
+                left_stats=left_stats,
+                right_stats=right_stats,
+                index_type=IndexType.HASH if has_index else None
+            )
+            
+            join_cost = self.cost_calculator.calculate_join_cost(
+                join_method=join_method,
+                left_stats=left_stats,
+                right_stats=right_stats,
+                index_type=IndexType.HASH if has_index else None
+            )
+
+        return join_cost
+
+    # TODO: Still need to clarify how calculate this case 
+    def _calculate_condition_tree_cost_for_join(self, condition: ConditionNode, 
+                                            left_stats: Statistic, 
+                                            right_stats: Statistic) -> float:
+        try:
+            # Leaf condition eg: e.id = j.id
+            if isinstance(condition, ConditionLeaf):
+                join_attrs = self._extract_join_attributes(condition)
+         
+                
+                has_index = self._has_index_for_join(join_attrs)
+                join_method = self._determine_best_join_method(
+                    left_stats=left_stats,
+                    right_stats=right_stats,
+                    index_type=IndexType.HASH if has_index else None
+                )
+                
+                return self.cost_calculator.calculate_join_cost(
+                    join_method=join_method,
+                    left_stats=left_stats,
+                    right_stats=right_stats,
+                    index_type=IndexType.HASH if has_index else None
+                )
+            
+            # Operator condition eg: AND have two nodes left and right, each node that is ConditionLeaf
+            if isinstance(condition, ConditionOperator):
+                left_cost = self._calculate_condition_tree_cost_for_join(
+                    condition.left, left_stats, right_stats
+                )
+                right_cost = self._calculate_condition_tree_cost_for_join(
+                    condition.right, left_stats, right_stats
+                )
+                
+                if condition.operator == "AND":
+                    selectivity = self._estimate_condition_selectivity(condition, left_stats)
+                    min_cost = min(left_cost, right_cost)
+                    remaining_cost = selectivity * (left_stats.b_r + right_stats.b_r) * self.cost_calculator.t_t
+                    return min_cost + remaining_cost
+                
+                elif condition.operator == "OR":
+                    merge_cost = (left_stats.b_r + right_stats.b_r) * self.cost_calculator.t_t
+                    return left_cost + right_cost + merge_cost
+                        
+            return (left_stats.b_r + right_stats.b_r) * self.cost_calculator.t_t + self.cost_calculator.t_s
+                
+        except Exception as e:
+            print(f"Error calculating join condition tree cost: {e}")
+            return 0
+
+    # * UPDATE COST
+    def _calculate_update_cost(self, node: QueryTree) -> float:
+        if not node.childs:
+            return 0
+                
+        stats = getattr(node.childs[0], 'size_estimate', 
+                    self._get_table_stats(node.childs[0]))
+        if not stats:
+            return 0
+            
+        # Calculate selection cost for conditions
+        condition_cost = 0
+        if isinstance(node.val, ConditionNode):
+            condition_cost = self._calculate_condition_tree_cost(node.val, stats)
+
+        affected_blocks = stats.b_r
+        if hasattr(node, 'size_estimate'):
+            affected_blocks = node.size_estimate.b_r
+
+        write_cost = 2 * affected_blocks * self.cost_calculator.t_t + 2 * self.cost_calculator.t_s
         
-        return self.cost_calculator.calculate_join_cost(
-            join_method=join_method,
-            left_stats=left_stats,
-            right_stats=right_stats,
-            index_type=IndexType.HASH if has_index else None
-        )
+        return condition_cost + write_cost
 
     # * SORT COST
     def _calculate_sort_cost(self, node: QueryTree) -> float:
@@ -172,22 +253,6 @@ class CostEngine:
             return 0
             
         return self.cost_calculator.calculate_sort_cost(stats)
-
-    # * UPDATE COST
-    def _calculate_update_cost(self, node: QueryTree) -> float:
-        if not node.childs:
-            return 0
-            
-        stats = getattr(node.childs[0], 'size_estimate', 
-                     self._get_table_stats(node.childs[0]))
-        if not stats:
-            return 0
-        
-        if isinstance(node.val, ConditionNode):
-            select_cost = self._calculate_condition_tree_cost(node.val, stats)
-            return select_cost + (2 * stats.b_r * self.cost_calculator.t_t + 2 * self.cost_calculator.t_s)
-
-        return 2 * stats.b_r * self.cost_calculator.t_t + 2 * self.cost_calculator.t_s
 
     # Selection type determination based on condition
     def _determine_selection_type(self, condition: str, has_index: bool, is_key: bool) -> SelectionType:
