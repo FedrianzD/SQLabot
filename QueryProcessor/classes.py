@@ -301,19 +301,18 @@ class QueryProcessor:
                 if result == False:
                     return False
                 result["columns"].extend(node.val.split(', '))
+                print(result["columns"])
                 # cols = [col.split(".")[1] for col in result['columns']]
                 if result["rows"] == None:
-                    data_retrieve = DataRetrieval([result["table"]], result["rows"], list())
+                    data_retrieve = DataRetrieval([result["table"]], list(), list())
                     result["rows"] = storageManager.read_block(data_retrieve)
                     primary_key = storageManager.get_primary_keys(result['table'])
                     for row in result["rows"]:
                         row_primary_key = {key: row.data[key] for key in primary_key}
                         if (not ccManager.validate_object(RowWithPrimaryKey(row_primary_key, row.data), transaction_id, Action.READ)):
                             return False
-                    return {"rows": Rows(result["rows"], len(result["rows"]))}
-                else:
-                    res = [{column: row.data[column] for column in result["columns"]} for row in result["rows"]]
-                    return {"rows": Rows(res, len(res))}
+                res = [{column: row.data[column] for column in result["columns"]} for row in result["rows"]]
+                return {"rows": Rows(res, len(res))}
            
             elif node.type == "UPDATE":
                 result = self.read_tree(ccManager, storageManager, transaction_id, node.childs[0])
@@ -378,25 +377,33 @@ class QueryProcessor:
                 return {"rows": result["rows"]}
             
     def execute_query(self, query: str, queryOptimizer: ParseEngine, ccManager: ConcurrencyControlManager, storageManager: StorageEngine):
-        isBegin = query.startswith("BEGIN TRANSACTION")
+        query = query.lower().split(";")
+        isBegin = query[0].startswith("begin transaction")
+        result = []
         if isBegin:
             # begin transaction
-            print("Begin transaction")
+            print("begin transaction")
             transaction_id = ccManager.begin_transaction()
-            parsedQuery = queryOptimizer.parse_query(query) # sementara pake parse_query
-            if parsedQuery is None:
-                return ExecutionResult(transaction_id, None, "Invalid query", None, query)
-            queryPlan = queryOptimizer.optimize_query(parsedQuery)
-            res = self.read_tree(queryPlan.query_tree)
-            while res == False:
-                transaction_id = ccManager.begin_transaction()
+            i = 1
+            while "commit" not in query[i]:
+                parsedQuery = queryOptimizer.parse_query(query[i]) # sementara pake parse_query
+                parsedQuery.print_tree()
+                if parsedQuery is None:
+                    return ExecutionResult(transaction_id, None, "Invalid query", None, query)
+                # queryPlan = queryOptimizer.optimize_query(parsedQuery)
                 res = self.read_tree(ccManager, storageManager, transaction_id, parsedQuery.query_tree)
+                # while res == False:
+                #     transaction_id = ccManager.begin_transaction()
+                #     res = self.read_tree(ccManager, storageManager, transaction_id, parsedQuery.query_tree)
+                i += 1
+                result.append(ExecutionResult(transaction_id, None, "", res['rows'], query))
             # selesai read_tree
             ccManager.end_transaction(transaction_id)
-            return ExecutionResult(transaction_id, None, "", res['rows'], query)
+            return result
         else:
             # tidak begin transaction
-            parsedQuery = queryOptimizer.parse_query(query)
+
+            parsedQuery = queryOptimizer.parse_query(query[0] + ";")
             parsedQuery.print_tree()
 
             print('----------------')
@@ -408,14 +415,16 @@ class QueryProcessor:
                 transaction_id = ccManager.begin_transaction()
                 res = self.read_tree(ccManager, storageManager, transaction_id, parsedQuery.query_tree)
             if parsedQuery is None:
-                return ExecutionResult(transaction_id, None, "Invalid query", None, query)
+                result.append(ExecutionResult(transaction_id, None, "Invalid query", None, query))
+                return result
             # queryPlan = queryOptimizer.optimize_query(parsedQuery)
             # res = self.read_tree(queryPlan.query_tree)
 
             # res = self.read_tree(parsedQuery) // CHANGED
             # selesai read_tree
             ccManager.end_transaction(transaction_id)
-            return ExecutionResult(transaction_id, None, "", res['rows'], query)
+            result.append(ExecutionResult(transaction_id, None, "", res['rows'], query))
+            return result
         
         
         return
