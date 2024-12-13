@@ -438,15 +438,17 @@ class QueryProcessor:
                 return {"rows": Rows(result["rows"], len(result["rows"]))}
             
     def execute_query(self, query: str, queryOptimizer: ParseEngine, ccManager: ConcurrencyControlManager, storageManager: StorageEngine):
-        query = query.lower().split(";")
-        isBegin = query[0].startswith("begin transaction")
+        isBegin = query.startswith("begin transaction")
+        if isBegin:
+            query = query.split(";")
         result = []
+        print(query)
         if isBegin:
             # begin transaction
             print("begin transaction")
             transaction_id = ccManager.begin_transaction()
             i = 1
-            while "commit" not in query[i]:
+            while query[i] != "commit;":
                 parsedQuery = queryOptimizer.parse_query(query[i] + ";") # sementara pake parse_query
                 parsedQuery.print_tree()
 
@@ -455,9 +457,10 @@ class QueryProcessor:
                 if parsedQuery is None:
                     return ExecutionResult(transaction_id, None, "Invalid query", None, query)
                 res = self.read_tree(ccManager, storageManager, transaction_id, parsedQuery.query_tree)
-                # while res == False:
-                #     transaction_id = ccManager.begin_transaction()
-                #     res = self.read_tree(ccManager, storageManager, transaction_id, parsedQuery.query_tree)
+                while res == False:
+
+                    transaction_id = ccManager.begin_transaction()
+                    res = self.read_tree(ccManager, storageManager, transaction_id, parsedQuery.query_tree)
                 i += 1
                 result.append(ExecutionResult(transaction_id, datetime.now(), "Berhasil", res['rows'], query))
             # selesai read_tree
@@ -466,7 +469,7 @@ class QueryProcessor:
         else:
             # tidak begin transaction
 
-            parsedQuery = queryOptimizer.parse_query(query[0] + ";")
+            parsedQuery = queryOptimizer.parse_query(query)
             parsedQuery.print_tree()
 
             print('----------------')
