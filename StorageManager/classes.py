@@ -291,7 +291,7 @@ class StorageEngine:
     
     def delete_block(self, data_deletion: DataDeletion) -> int:
         """
-        Proses menghapus data satu record dengan kondisi pada conditions
+        Proses menghapus data record yang memenuhi kondisi pada conditions
         """
         table_name = data_deletion._get_table_name()
         current_block = self.metadata[table_name]["start_block"]
