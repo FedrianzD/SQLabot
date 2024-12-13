@@ -53,9 +53,21 @@ class Row:
         self.data = data        
 
 class DataDeletion:
-    def __init__(self, table: List[str], conditions: List[Condition]):
+    """
+    Kelas data deletion berfungsi untuk menyimpan informasi untuk proses delete
+    """
+    def __init__(self, table: str, conditions: List[Condition]):
         self.table = table
         self.conditions = conditions
+    
+    def _get_table_name(self)->str:
+        """Mendapatkan nama tabel"""
+        return self.table
+    
+    def _get_conditions(self)->str:
+        """Mendapatkan list of conditions"""
+        return self.conditions
+    
 
 class Statistic:
     def __init__(self, n_r: int, b_r: int, l_r: int, f_r: int, V_a_r: Dict[str, int]):
@@ -170,6 +182,9 @@ class StorageEngine:
                 return i
     
     def _evaluate(self, table_name: str, conditions: List[Condition], row: dict):
+        """
+        Evaluate akan mengevaluasi kondisi pada row apakah memenuhi list of condition yang diminta
+        """
         passing = True
         for cond in conditions:
             # Get the index of the column in the row
@@ -263,19 +278,34 @@ class StorageEngine:
 
         return affected_rows
     
-    def delete_block(self, table_name: str, conditions: List[Condition]):
-        rows = self._get_all_table_rows(self.path_data, table_name)
-        columns = self.column_interpreter(table_name)
-        updated_rows = []
+    def delete_block(self, data_deletion: DataDeletion) -> int:
+        """
+        Proses menghapus data satu record dengan kondisi pada conditions
+        """
+        table_name = data_deletion._get_table_name()
+        current_block = self.metadata[table_name]["start_block"]
+        deleted_count = 0
+        while(True):
+            rows = self._get_block(self.path_data, current_block)
+            fullfilled_conditions = [index for index, row in enumerate(rows) if self._evaluate(table_name, data_deletion._get_conditions(), row)]
+            for i in fullfilled_conditions:
+                deleted_count+=1
+                rows[i] = rows[len(rows)-1]
+                rows.pop()
+            
+            self._set_block(self.path_data, current_block, rows)
+            
+            next_block = self._get_next_block(self.path_data, current_block)
+            if(next_block == -1):
+                break
+        
+        if("column_index" in self.metadata[table_name]):
+            for col_index in self.metadata[table_name]["column_index"]:
+                self.set_index(table_name, col_index, "hash")
+            
 
-        for row in rows:
-            if not self.evaluate(conditions, row):
-                updated_rows.append(row)
 
-        start_block = self.metadata[table_name]["start_block"]
-        self._set_block(self.path_data, start_block, updated_rows)
-
-        return len(rows) - len(updated_rows)
+        return deleted_count
 
 
     def set_index(self, table: str, column_name: str, index_type: str = "hash"):
