@@ -5,6 +5,12 @@ from datetime import datetime
 import threading
 import json
 
+
+class Protocol(Enum):
+    LOCK = "lock-based"
+    TIMESTAMP = "timestamp-based"
+    MULTIVERSION = "multiversion-timestamp"
+
 @dataclass
 class RecoverCriteria:
     timestamp: Optional[datetime] = None
@@ -91,7 +97,9 @@ class ConcurrencyControlManager:
             {}
         )  # Catet setiap lock (gatau mau bikin pake ini atau graph atau yang lain)
         self.lock = threading.Lock()  # untuk concurrency (pake self.lock)
-        self.global_timestamps: Dict[int, ItemTimestamp] = {}  # Store per item timestamps
+        self.global_timestamps: Dict[int, ItemTimestamp] = (
+            {}
+        )  # Store per item timestamps
         self.timestamp_counter = 0  # timestamp
         self.transaction_counter = 0  # transaction counter
         self.concurrency_control = "lock-based"  # mechanism yang dipilih (bonus)
@@ -175,7 +183,6 @@ class ConcurrencyControlManager:
                         self.log_object(object, transaction_id)
                         return Response(allowed=True, transaction_id=transaction_id)
 
-
             elif action == Action.WRITE:
                 while True:
                     with self.lock:
@@ -184,13 +191,20 @@ class ConcurrencyControlManager:
                             return Response(allowed=False, transaction_id=transaction_id)
                         lock = self.locks.get(json.dumps(object.primary_key), Lock())
                         if (
-                            lock.write_lock is not None and lock.write_lock != transaction_id or
-                            any(t_id != transaction_id for t_id in lock.read_locks)
+                            lock.write_lock is not None
+                            and lock.write_lock != transaction_id
+                            or any(t_id != transaction_id for t_id in lock.read_locks)
                         ):
-                            write_wound = lock.write_lock is not None and current_transaction.timestamp < self.transactions[lock.write_lock].timestamp
+                            write_wound = (
+                                lock.write_lock is not None
+                                and current_transaction.timestamp
+                                < self.transactions[lock.write_lock].timestamp
+                            )
                             read_wound = all(
-                                current_transaction.timestamp < self.transactions[t_id].timestamp
-                                for t_id in lock.read_locks if t_id != transaction_id
+                                current_transaction.timestamp
+                                < self.transactions[t_id].timestamp
+                                for t_id in lock.read_locks
+                                if t_id != transaction_id
                             )
                             if write_wound and read_wound:
                                 if write_wound:
@@ -198,7 +212,11 @@ class ConcurrencyControlManager:
 
                                 if read_wound:
                                     for t_id in lock.read_locks:
-                                        if t_id != transaction_id and current_transaction.timestamp < self.transactions[t_id].timestamp:
+                                        if (
+                                            t_id != transaction_id
+                                            and current_transaction.timestamp
+                                            < self.transactions[t_id].timestamp
+                                        ):
                                             self.end_transaction(t_id)
                             else:
                                 continue
@@ -345,23 +363,22 @@ class ConcurrencyControlManager:
         # Release locks for the transaction
         for object_id in self.transactions[transaction_id].objects:
             lock = self.locks.get(object_id, Lock())
-            
+
             # Release write lock if held by the transaction
             if lock.write_lock == transaction_id:
                 lock.write_lock = None
-            
+
             # Remove transaction ID from read locks
             if transaction_id in lock.read_locks:
                 lock.read_locks.remove(transaction_id)
-            
+
             # Remove lock entry if it is no longer needed
             if not lock.read_locks and lock.write_lock is None:
                 del self.locks[object_id]
 
         # Remove the transaction from the mapping
         del self.transactions[transaction_id]
-        
+
         # Cleanup mapping_action_by_transaction_id
         if transaction_id in self.mapping_action_by_transaction_id:
             del self.mapping_action_by_transaction_id[transaction_id]
-
