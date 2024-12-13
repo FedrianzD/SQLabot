@@ -21,7 +21,7 @@ def main():
     # affected_rows = SE.delete_block(data_deletion)
 
     # read
-    dv = DataRetrieval(['course'], ['coursename', 'year'],[Condition("course_id", ">", 2)])
+    dv = DataRetrieval(['course'], ['coursename', 'year'],[Condition("year", ">", 2021)])
     db = SE.read_block(dv)
     # dv = DataRetrieval(['course'], [],[])
     # db = SE.read_block(dv)

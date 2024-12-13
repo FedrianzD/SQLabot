@@ -98,8 +98,6 @@ class StorageEngine:
         return db
 
     def read_block(self, data_retrieval: DataRetrieval) -> List[Row]:
-        # rows = [db[table]['rows'] for table in data_retrieval.table][0]
-        # rows = self._load_table(data_retrieval.table[0])
         table_name = data_retrieval.table[0]
         rows = self._get_all_table_rows(self.path_data, table_name)
         columns = self._column_interpreter(table_name)
@@ -128,7 +126,7 @@ class StorageEngine:
 
             if match:
                 if(len(data_retrieval.column)>0):
-                    row = {col: row.get(col) for col in data_retrieval.column}
+                    row = {col: row[columns[col]] for col in data_retrieval.column}
                 res.append(Row(row))
 
 
@@ -427,7 +425,6 @@ class StorageEngine:
         """
         Untuk mendapatkan map yang berisi, keys: column dan value: indeks kolom
         """
-        print(self.metadata[table_name]["columns"])
         columns = {el[0]:index for(index,el) in enumerate (self.metadata[table_name]["columns"])}
         return columns
 
