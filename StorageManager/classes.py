@@ -168,7 +168,7 @@ class StorageEngine:
         return set([tuple([row[key] for key in keys]) for row in db[table]['rows']])
 
     def write_block(self, data_write: DataWrite):
-        db = self._read_database()
+        db = self.get_metadata()
         affected_rows = 0
 
         # cari table yang akan di-write
@@ -198,15 +198,18 @@ class StorageEngine:
                             newrow[data_write.column[i]] = data_write.new_val[i]
                         except:
                             newrow[tablecols[i]] = self.type_emptyval[db[table]['columns'][i][1][:7]]
-                    db[table]['rows'].append(newrow)
+                    rows = self._get_all_table_rows(self.path_data, table)
+                    rows.append(newrow)
+                    self._set_block(self.path_data, db[table]['start_block'], rows)
                     affected_rows += 1;
                 
                 else: # update
                     primary_tobe_changed = [item for item in primary_keys if item in data_write.column]
                     primary_values = self.get_all_primary_values(db, table, primary_keys)
-                    for i in range (len(db[table]['rows'])):
+                    rows = self._get_all_table_rows(self.path_data, table)
+                    for i in range (len(rows)):
                         try:
-                            if (self.evaluate(data_write.condition, db[table]['rows'][i])):
+                            if (self.evaluate(data_write.condition, rows[i])):
                                 # proses Primary Key constraint hanya jika ada primary key yang akan diubah
                                 if (primary_tobe_changed):
                                     new_keys = tuple([data_write.new_val[data_write.column.index(primary_keys[k])] if primary_keys[k] in primary_tobe_changed else primary_values[i][k] for k in range(len(primary_keys))])
@@ -216,17 +219,32 @@ class StorageEngine:
                                     
                                 for j in range(len(data_write.column)):
                                     if (data_write.column[j] in tablecols):
-                                        db[table]['rows'][i][data_write.column[j]] = data_write.new_val[j]
+                                        rows[i][data_write.column[j]] = data_write.new_val[j]
                                 
                                 affected_rows += 1
                         except:
                             print("Wrong operators")
                             return 0            
+                    self._set_block(self.path_data, db[table]['start_block'], rows)
             else:
                 pass
 
-        self._save_database(db)
         return affected_rows
+    
+    def delete_block(self, table_name: str, conditions: List[Condition]):
+        rows = self._get_all_table_rows(self.path_data, table_name)
+        columns = self.column_interpreter(table_name)
+        updated_rows = []
+
+        for row in rows:
+            if not self.evaluate(conditions, row):
+                updated_rows.append(row)
+
+        start_block = self.metadata[table_name]["start_block"]
+        self._set_block(self.path_data, start_block, updated_rows)
+
+        return len(rows) - len(updated_rows)
+
 
     def set_index(self, table: str, column_name: str, index_type: str = "hash"):
         if table not in self.metadata:
@@ -481,9 +499,11 @@ class StorageEngine:
 
         return blocks_dict
 
-    def _insert_index(self, file_name: str, block_num: int, row_idx: int, value):
+    def _insert_index(self, table_name: str, column_name: str,  block_num: int, row_idx: int, value):
+        file_name = self.__get_index_file_name(table_name, column_name)
+
         bucket = self._hash(value)
-        next_block = bucket
+        next_block = bucket + 1
 
         while (next_block != -1):
             current_block = next_block
@@ -492,9 +512,9 @@ class StorageEngine:
         rows = self._get_block(file_name, current_block)
 
         new_entry = (value, block_num, row_idx)
-        appended_rows = rows + new_entry
+        appended_rows = rows.append(new_entry)
 
-        if (len(pickle.dumps(appended_rows)) > BLOCK_SIZE):
+        if (len(pickle.dumps(appended_rows)) > StorageEngine.BLOCK_SIZE):
             prev_block = current_block
 
             current_block = self._get_free_block(file_name)
@@ -506,12 +526,48 @@ class StorageEngine:
 
         return
 
-    # def _search_index(self, key):
-    #     bucket = self._hash(key)
-    #     for k, v in self.table[index]:
-    #         if k == key:
-    #             return v
-    #     return None
+    def _search_index(self, table_name: str, column_name: str, value):
+        file_name = self.__get_index_file_name(table_name, column_name)
+
+        bucket = self._hash(value)
+        next_block = bucket + 1
+
+        result = []
+        while (next_block != -1):
+            current_block = next_block
+            rows = self._get_block(file_name, current_block)
+
+            for row in rows:
+                if (row[0] == value):
+                    result += self._get_block(self.path_data, row[1])[row[2]]
+                
+            next_block = self._get_next_block(file_name, current_block)
+
+        return result
+    
+    def _update_index(self, table_name: str, column_name: str, block_num: int, row_idx: int, old_value, new_value):
+        file_name = self.__get_index_file_name(table_name, column_name)
+
+        old_bucket = self._hash(old_value)
+        next_block = old_bucket + 1
+
+        while next_block != -1:
+            current_block = next_block
+            rows = self._get_block(file_name, current_block)
+
+            for i, row in enumerate(rows):
+                b, r = row[1], row[2]
+
+                if (b == block_num and r == row_idx):
+                    rows.pop(i)
+
+                    self._set_block(file_name, current_block, rows)
+
+                    self._insert_index(table_name, column_name, block_num, row_idx, new_value)
+
+                    return
+                
+            next_block = self._get_next_block(file_name, current_block)
 
     def _hash(self, key):
         key_str = str(key)
@@ -519,5 +575,4 @@ class StorageEngine:
         hash_value = int(hash_object.hexdigest(), 16)
 
         # Map the hash value to a bucket
-        bucket = hash_value % StorageEngine.NUM_BUCKETS
-        return bucket
+        return hash_value % StorageEngine.NUM_BUCKETS
