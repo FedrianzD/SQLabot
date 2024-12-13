@@ -5,7 +5,7 @@ from CostCalculator import CostCalculator
 from StorageManager.classes import StorageEngine, Statistic  
 from QueryTree import QueryTree
 from Nodes import NodeType, ConditionNode, ConditionLeaf, ConditionOperator
-
+from CostUtils import CostUtils
 class CostEngine:
     def __init__(self):
         self.storage_engine = StorageEngine()
@@ -106,15 +106,15 @@ class CostEngine:
                 right_cost = self._calculate_condition_tree_cost(condition.right, stats)
                 
                 # Conjunctive (using algorithms A1 (full scan) through A7)
+                selectivity = CostUtils.estimate_equality_selectivity(condition, stats)
                 if condition.operator == "AND":
-                    selectivity = self._estimate_condition_selectivity(condition, stats)
                     min_cost = min(left_cost, right_cost)
                     remaining_cost = selectivity * stats.b_r * self.cost_calculator.t_t + self.cost_calculator.t_s
                     return min_cost + remaining_cost
                 
                 # Disjunctive (also)
                 elif condition.operator == "OR":
-                    merge_cost = stats.b_r * self.cost_calculator.t_t + self.cost_calculator.t_s
+                    merge_cost = selectivity * stats.b_r * self.cost_calculator.t_t + self.cost_calculator.t_s
                     return left_cost + right_cost + merge_cost
                     
             return stats.b_r * self.cost_calculator.t_t + self.cost_calculator.t_s
@@ -203,13 +203,14 @@ class CostEngine:
                     condition.right, left_stats, right_stats
                 )
                 
+                selectivity = CostUtils.estimate_equality_selectivity(condition, left_stats)
                 if condition.operator == "AND":
-                    selectivity = self._estimate_condition_selectivity(condition, left_stats)
                     min_cost = min(left_cost, right_cost)
                     remaining_cost = selectivity * (left_stats.b_r + right_stats.b_r) * self.cost_calculator.t_t
                     return min_cost + remaining_cost
                 
                 elif condition.operator == "OR":
+                    selectivity = CostUtils.estimate_equality_selectivity(condition, left_stats)
                     merge_cost = (left_stats.b_r + right_stats.b_r) * self.cost_calculator.t_t
                     return left_cost + right_cost + merge_cost
                         
@@ -311,35 +312,6 @@ class CostEngine:
         except Exception as e:
             print(f"Error determining best join method: {e}")
             return JoinMethod.NESTED_LOOP
-
-    # TODO: If want to replace, get the real value of matching records (n_r)
-    def _estimate_condition_selectivity(self, condition: ConditionNode, stats: Statistic) -> float:
-        try:
-            if isinstance(condition, ConditionLeaf):
-                # Using P(A) = 1/n_r for equality condition
-                if '=' in condition.condition:
-                    return 1.0 / stats.n_r
-                
-                # Using 1/2 from slide material class 
-                return 0.5
-                
-            if isinstance(condition, ConditionOperator):
-                left_sel = self._estimate_condition_selectivity(condition.left, stats)
-                right_sel = self._estimate_condition_selectivity(condition.right, stats)
-                
-                # Conjunctive using P(AB) = P(A) * P(B)
-                if condition.operator == "AND":
-                    return left_sel * right_sel
-                
-                # Disjunctive using P(AB) = P(A) + P(B) - P(A) * P(B)
-                if condition.operator == "OR":
-                    return left_sel + right_sel - (left_sel * right_sel)
-                    
-            return 1.0
-
-        except Exception as e:
-            print(f"Error estimating condition selectivity: {e}")
-            return 1.0
 
     # It will return ['e.id', 'j.id'] for 'e.id = j.id' (it will only use to get stats from estimator)
     def _extract_join_attributes(self, join_condition: Union[str, ConditionLeaf]) -> List[str]:

@@ -2,6 +2,7 @@ import math
 from typing import Optional
 from CostTypes import IndexType, SelectionType, JoinMethod
 from StorageManager.classes import Statistic
+from CostUtils import CostUtils
 
 class CostCalculator:
     def __init__(self):
@@ -19,9 +20,8 @@ class CostCalculator:
             if index_type is None:
                 index_type = IndexType.NONE
 
-            # TODO: Must be implemented properly still using absence of statistical information
-            matching_records = max(1, stats.n_r // 2)
-            matching_blocks = max(1, stats.b_r // 2)
+            matching_records = CostUtils.estimate_equality_selectivity(stats=stats, is_key=is_key)
+            matching_blocks = CostUtils.estimate_range_selectivity(stats=stats, is_key=is_key)
                 
             # Hash Index Cases    
             if index_type == IndexType.HASH:

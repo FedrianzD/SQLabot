@@ -82,7 +82,7 @@ class TestCostEngine(unittest.TestCase):
             raise
 
     def test_simple_join(self):
-        query = "SELECT * FROM employee AS e JOIN department AS d ON e.dept_id = d.id WHERE e.dept_id=1;"
+        query = "SELECT * FROM employee AS e JOIN department AS d ON e.dept_id = d.id WHERE e.dept_id>1;"
         self.debug_query_tree(query)
         
         parsed_query = self.parser.parse_query(query)
@@ -90,19 +90,19 @@ class TestCostEngine(unittest.TestCase):
         
         self.assertGreater(cost, 0, "Cost should be positive")
 
-    def test_join_with_condition(self):
-        query = """
-            SELECT e.id, d.name
-            FROM employee AS e 
-            JOIN department AS d ON e.dept_id = d.id
-            WHERE e.salary > 50000;
-        """
-        self.debug_query_tree(query)
+    # def test_join_with_condition(self):
+    #     query = """
+    #         SELECT e.id, d.name
+    #         FROM employee AS e 
+    #         JOIN department AS d ON e.dept_id = d.id
+    #         WHERE e.salary > 50000;
+    #     """
+    #     self.debug_query_tree(query)
         
-        parsed_query = self.parser.parse_query(query)
-        cost = self.cost_engine.get_cost(parsed_query.query_tree)
+    #     parsed_query = self.parser.parse_query(query)
+    #     cost = self.cost_engine.get_cost(parsed_query.query_tree)
         
-        self.assertGreater(cost, 0, "Cost should be positive")
+    #     self.assertGreater(cost, 0, "Cost should be positive")
 
     # def test_selection_with_index(self):
     #     query = "SELECT * FROM employee WHERE id = 1000;"

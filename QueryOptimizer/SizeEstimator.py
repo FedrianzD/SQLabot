@@ -4,6 +4,7 @@ from CostTypes import SizeEstimate
 from StorageManager.classes import StorageEngine, Statistic
 from QueryTree import QueryTree
 from Nodes import ConditionNode, ConditionLeaf, ConditionOperator
+from CostUtils import CostUtils
 
 class SizeEstimator:
     def __init__(self, storage_engine: StorageEngine):
@@ -22,17 +23,8 @@ class SizeEstimator:
             return self._estimate_complex_condition_size(node.val, stats)
         
         condition = str(node.val).lower()
-        attr = self._extract_attribute(condition)
-        n_r = stats.n_r
         
-        if "=" in condition:
-            if self._is_key_attribute(attr, stats):
-                n_r = 1
-            else:
-                distinct_vals = stats.V_a_r.get(attr, stats.n_r)
-                n_r = math.ceil(stats.n_r / distinct_vals)
-        elif any(op in condition for op in [">", "<", ">=", "<="]):
-            n_r = math.ceil(stats.n_r / 2)
+        n_r = CostUtils.estimate_condition_selectivity(condition, stats) * stats.n_r
         
         b_r = math.ceil(n_r / stats.f_r)
         return SizeEstimate(n_r, b_r, stats.l_r, stats.V_a_r)

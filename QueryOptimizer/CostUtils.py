@@ -1,86 +1,90 @@
-from typing import Optional 
-from StorageManager.classes import Statistic
+from typing import Union
+from StorageManager.classes import Statistic 
 from Nodes import ConditionNode, ConditionLeaf, ConditionOperator
 
 class CostUtils:
+    DEFAULT_EQUALITY_SELECTIVITY = 1.0 / 10  # 10% for equality 
+
+    DEFAULT_RANGE_SELECTIVITY = 0.5  # 50% for range queries
+
+    @staticmethod
+    def estimate_equality_selectivity(stats: Statistic, is_key: bool) -> float:
+        try:
+            if is_key and stats.n_r > 0:
+                return 1.0 / stats.n_r
+            return CostUtils.DEFAULT_EQUALITY_SELECTIVITY
+
+        except Exception as e:
+            print(f"Error estimating equality selectivity: {e}")
+            return CostUtils.DEFAULT_EQUALITY_SELECTIVITY
+        
+    @staticmethod
+    def estimate_range_selectivity(stats: Statistic, is_key:bool) -> float:
+        try:
+            if is_key and stats.n_r > 0:
+                return 1.0 / stats.n_r
+            return CostUtils.DEFAULT_RANGE_SELECTIVITY
+
+        except Exception as e:
+            print(f"Error estimating range selectivity: {e}")
+            return CostUtils.DEFAULT_RANGE_SELECT
     
     @staticmethod
-    def estimate_selectivity(condition: ConditionNode, stats: Statistic) -> float:
+    def estimate_condition_selectivity(condition: Union[str, ConditionNode], 
+                                     stats: Statistic) -> float:
         try:
             if isinstance(condition, ConditionLeaf):
-                condition_str = condition.condition
+                # Equality condition using 1/n_r
+                if '=' in condition.condition:
+                    attr = CostUtils._extract_attribute(condition.condition)
+                    if CostUtils._is_key_attribute(attr, stats):
+                        return 1.0 / stats.n_r
+                    return CostUtils.DEFAULT_EQUALITY_SELECTIVITY
                 
-                # EQUALITY condition
-                if '=' in condition_str:
-                    # For equality, try to use number of distinct values
-                    attr = CostUtils._extract_attribute(condition_str)
-                    if attr:
-                        distinct_vals = stats.V_a_r.get(attr, stats.n_r)
-                        return 1.0 / max(1, distinct_vals)
-                    return 1.0 / stats.n_r
-                    
-                # RANGE condition
-                return 0.5
+                # Range condition
+                return CostUtils.DEFAULT_RANGE_SELECTIVITY
                 
             if isinstance(condition, ConditionOperator):
-                left_sel = CostUtils.estimate_selectivity(condition.left, stats)
-                right_sel = CostUtils.estimate_selectivity(condition.right, stats)
+                left_sel = CostUtils.estimate_condition_selectivity(condition.left, stats)
+                right_sel = CostUtils.estimate_condition_selectivity(condition.right, stats)
                 
-                # Conjunctive use P(A AND B) = P(A) * P(B)
+                # Conjunctive using P(AB) = P(A) * P(B)
                 if condition.operator == "AND":
                     return left_sel * right_sel
                 
-                # Disjunctive use P(A OR B) = P(A) + P(B) - P(A) * P(B)
+                # Disjunctive using P(AB) = P(A) + P(B) - P(A) * P(B)
                 if condition.operator == "OR":
                     return left_sel + right_sel - (left_sel * right_sel)
                     
             return 1.0
 
         except Exception as e:
-            print(f"Error estimating selectivity: {e}")
+            print(f"Error estimating condition selectivity: {e}")
             return 1.0
 
     @staticmethod
-    def estimate_matching_records(stats: Statistic, selectivity: float) -> int:
-        return max(1, int(stats.n_r * selectivity))
-
-    @staticmethod
-    def estimate_matching_blocks(stats: Statistic, selectivity: float) -> int:
-        return max(1, int(stats.b_r * selectivity))
-
-    @staticmethod
-    def estimate_join_size(left_stats: Statistic, right_stats: Statistic, 
-                          left_attr: str, right_attr: str) -> int:
+    def estimate_join_selectivity(left_stats: Statistic, 
+                                right_stats: Statistic, 
+                                join_attrs: list) -> float:
         try:
-            # Strip table aliases from attributes if present
-            left_attr = left_attr.split('.')[-1]
-            right_attr = right_attr.split('.')[-1]
-            
-            # Get distinct values for join attributes
-            left_distinct = left_stats.V_a_r.get(left_attr, left_stats.n_r)
+            if len(join_attrs) != 2:
+                return 1.0
+                
+            left_attr = join_attrs[0].split('.')[-1]
+            right_attr = join_attrs[1].split('.')[-1]
+
+            # Use distinct value counts to estimate join selectivity
+            left_distinct = left_stats.V_a_r.get(left_attr, left_stats.n_r) 
             right_distinct = right_stats.V_a_r.get(right_attr, right_stats.n_r)
+
+            # If either is a key, use 1/max(V(A,R), V(A,S))
+            if CostUtils._is_key_attribute(left_attr, left_stats) or \
+               CostUtils._is_key_attribute(right_attr, right_stats):
+                return 1.0 / max(left_distinct, right_distinct)
             
-            # Use smaller number of distinct values for estimate
-            distinct_vals = min(left_distinct, right_distinct)
-            
-            # Join size estimate = (size of left * size of right) / distinct values 
-            return max(1, int((left_stats.n_r * right_stats.n_r) / max(1, distinct_vals)))
-            
+            # Otherwise use 1/average(V(A,R), V(A,S))  
+            return 2.0 / (left_distinct + right_distinct)
+
         except Exception as e:
-            print(f"Error estimating join size: {e}")
-            return max(1, min(left_stats.n_r * right_stats.n_r, 
-                            max(left_stats.n_r, right_stats.n_r)))
-
-    # It will return "id" for "e.id = 1"
-    @staticmethod
-    def _extract_attribute(condition: str) -> Optional[str]:
-        try:
-            parts = condition.split()
-            if not parts:
-                return None
-            
-            attr = parts[0]
-            return attr.split('.')[-1] if '.' in attr else attr
-
-        except Exception:
-            return None
+            print(f"Error estimating join selectivity: {e}")
+            return 1.0
