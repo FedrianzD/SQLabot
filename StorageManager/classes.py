@@ -84,6 +84,16 @@ class StorageEngine:
     def get_metadata(self):
         return self.metadata
     
+    def get_primary_keys(self, table_name: str):
+        primary_keys = [
+            column[0] for column in self.metadata[table_name]['columns'] if 'PK' == column[2]
+        ]
+
+        if not primary_keys:
+            raise ValueError(f"No primary key defined for table '{table_name}'.")
+
+        return primary_keys
+    
     def get_path_data(self):
         return self.path_data
 
