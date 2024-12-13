@@ -3,8 +3,6 @@ import pickle
 import json
 
 # Constants
-BLOCK_SIZE = 4096
-ALLOCATION_TABLE_SIZE = 1024
 FILE_PATH = "StorageManager/data.dat"
 
 metadata = {
