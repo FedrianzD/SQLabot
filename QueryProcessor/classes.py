@@ -46,6 +46,7 @@ class QueryProcessor:
                         "operator": operator,
                         "value": value
                     })
+        print("Ini result", result)
         return result
     
     def nested_loop_join(self, rowsLeft, rowsRight, onLeft, onRight):
@@ -95,17 +96,6 @@ class QueryProcessor:
             return float(value)
         except ValueError:
             return value
-        
-    # def print_tree(self, level=0, node: Optional[QueryTree] = None):
-    #     indent = '  ' * level
-    #     if isinstance(node.val, ConditionNode):
-    #         print("UEBUWOFKKJFJ")
-    #         condition_str = self.condition_node_to_string(node.val)
-    #     else:
-    #         condition_str = node.val
-    #     print(f"{indent}{node.type}: {condition_str}")
-    #     for child in node.childs:
-    #         child.print_tree(level + 1)
 
     def print_tree(self, node: Optional[Union[ConditionOperator, ConditionLeaf]]) -> dict:
         if isinstance(node, ConditionOperator):
