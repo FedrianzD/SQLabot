@@ -1,0 +1,88 @@
+{
+  "name": "Deadlock",
+  "rows": [
+    {
+      "data": [
+        {
+          "primary_key": { "id": 2 },
+          "data": { "name": "B" },
+          "new": ["value1", "value2"],
+          "table": "table1",
+          "column": ["name"]
+        },
+        {
+          "primary_key": { "id": 2 },
+          "data": { "name": "B" },
+          "new": ["value3", "value4"],
+          "table": "table1",
+          "column": ["name"]
+        },
+        {
+          "primary_key": { "id": 1 },
+          "data": { "name": "A" },
+          "new": ["value5", "value6"],
+          "table": "table1",
+          "column": ["name"]
+        }
+      ],
+      "count": 3
+    },
+    {
+      "data": [
+        {
+          "primary_key": { "id": 3 },
+          "data": { "name": "C" },
+          "new": ["value7", "value8"],
+          "table": "table1",
+          "column": ["name"]
+        },
+        {
+          "primary_key": { "id": 4 },
+          "data": { "name": "D" },
+          "new": ["value9", "value10"],
+          "table": "table1",
+          "column": ["name"]
+        },
+        {
+          "primary_key": { "id": 5 },
+          "data": { "name": "E" },
+          "new": ["value11", "value12"],
+          "table": "table1",
+          "column": ["name"]
+        }
+      ],
+      "count": 3
+    },
+    {
+      "data": [
+        {
+          "primary_key": { "id": 6 },
+          "data": { "name": "F" },
+          "new": ["value13", "value14"],
+          "table": "table1",
+          "column": ["name"]
+        },
+        {
+          "primary_key": { "id": 7 },
+          "data": { "name": "G" },
+          "new": ["value15", "value16"],
+          "table": "table1",
+          "column": ["name"]
+        },
+        {
+          "primary_key": { "id": 8 },
+          "data": { "name": "H" },
+          "new": ["value17", "value18"],
+          "table": "table1",
+          "column": ["name"]
+        }
+      ],
+      "count": 3
+    }
+  ],
+  "actions": [
+    ["READ", "WRITE", "WRITE"],
+    ["READ", "WRITE"],
+    ["WRITE", "WRITE", "READ"]
+  ]
+}

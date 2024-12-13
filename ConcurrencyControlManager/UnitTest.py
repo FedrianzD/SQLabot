@@ -1,143 +1,138 @@
-import time, threading
-from classes import ConcurrencyControlManager, Row, Action
+import sys
+import os
 
+current = os.path.dirname(os.path.realpath(__file__))
+parent = os.path.dirname(current)
+sys.path.append(parent)
+
+import time, threading
+from classes import ConcurrencyControlManager, Action
+from dataclasses import dataclass
+import argparse
+import json
+from typing import Optional
+from FailureRecovery.classes import *
+
+
+@dataclass
 class Rows:
-    def __init__(self, data, actions):
+    def __init__(self, data, rows_count):
         self.data = data
-        self.actions = actions
+        self.rows_count = rows_count
+
+
+@dataclass
+class RowWithPrimaryKey:
+    primary_key: dict
+    data: dict
+    new: Optional[any] = None
+    table: Optional[str] = None
+    column: Optional[str] = None
+
 
 class SQLabot:
     def __init__(self):
-        self.concurrencyControlManager = ConcurrencyControlManager()
+        self.failureRecovery = FailureRecovery()
+        self.concurrencyControlManager = ConcurrencyControlManager(self.failureRecovery)
+        self.threads = []
+        self.finished = 0
 
-    def run_rows(self, rows):
+    def run_rows(self, rows, actions):
         transaction_id = self.concurrencyControlManager.begin_transaction()
-        for row, action in zip(rows.data, rows.actions):
-            action_enum = Action.READ if action == 'R' else Action.WRITE
-            response = self.concurrencyControlManager.validate_object(row, transaction_id, action=action_enum)
-            print("Transaction ID: ", transaction_id)
-            print(response)
+        print("Starting Transaction ID: ", transaction_id)
+        for row, action in zip(rows.data, actions):
+            action_enum = Action.READ if action == "READ" else Action.WRITE
+            response = self.concurrencyControlManager.validate_object(
+                row, transaction_id, action_enum
+            )
             time.sleep(1)
 
-        self.concurrencyControlManager.end_transaction(transaction_id)
+            if not response.allowed:
+                print(
+                    f"Transaction {transaction_id} denied access to row {row.primary_key} for {action}"
+                )
+                # Restart transaction in a new thread
+                new_transaction_thread = threading.Thread(
+                    target=self.run_rows,
+                    args=(
+                        Rows([row], 1),
+                        action,
+                    ),
+                )
+                self.threads.append(new_transaction_thread)
+                new_transaction_thread.start()
+                return
+
+        if response.allowed:
+            print(f"Transaction {transaction_id} completed successfully")
+            with self.concurrencyControlManager.lock:
+                if transaction_id in self.concurrencyControlManager.transactions:
+                    self.concurrencyControlManager.end_transaction(transaction_id)
+            self.finished += 1
+
+
+parser = argparse.ArgumentParser()
+parser.add_argument("-p", type=str, help="Protocol to use (LB, TB, MB)")
+parser.add_argument("-tc", type=int, help="Test case number to run (1, 2, 3, 4)")
 
 if __name__ == "__main__":
-    rows1 = Rows(
-        data=[
-            Row(id=1, data={"name": "B"}), 
-            Row(id=5, data={"name": "A"})
-        ],
-        actions=['R', 'W']
-    )
+    args = parser.parse_args()
+    p = args.p
+    tc = args.tc
 
-    rows2 = Rows(
-        data=[
-            Row(id=2, data={"name": "B"}), 
-            Row(id=4, data={"name": "B"}), 
-            Row(id=6, data={"name": "A"}), 
-            Row(id=7, data={"name": "A"})
-        ],
-        actions=['R', 'W', 'R', 'W']
-    )
+    if p == None or tc == None:
+        print("Invalid arguments")
+        parser.print_help()
+        exit()
 
-    # Test Case 1
-    # rows1 = Rows(
-    # data=[
-    #     Row(id=1, data={"name": "ItemA"}),  # T1: Read(ItemA)
-    #     Row(id=2, data={"name": "ItemB"}),  # T1: Write(ItemB)
-    # ],
-    # actions=['R', 'W']
-    # )
+    if p not in ["LB", "TB", "MB"]:
+        print("Invalid protocol")
+        parser.print_help()
+        exit()
 
-    # rows2 = Rows(
-    #     data=[
-    #         Row(id=2, data={"name": "ItemB"}),  # T2: Read(ItemB)
-    #         Row(id=1, data={"name": "ItemA"}),  # T2: Write(ItemA)
-    #     ],
-    #     actions=['R', 'W']
-    # )
+    if tc not in [1, 2, 3, 4]:
+        print("Invalid test case number")
+        parser.print_help()
+        exit()
 
-    # rows3 = Rows(
-    #     data=[
-    #         Row(id=3, data={"name": "ItemC"}),  # T3: Write(ItemC)
-    #         Row(id=1, data={"name": "ItemA"}),  # T3: Write(ItemA)
-    #     ],
-    #     actions=['W', 'W']
-    # )
+    # Load test cases
+    with open(f"tc-{tc}.json") as f:
+        test_case = json.load(f)
 
-    # rows4 = Rows(
-    #     data=[
-    #         Row(id=4, data={"name": "ItemD"}),  # T4: Read(ItemD)
-    #         Row(id=3, data={"name": "ItemC"}),  # T4: Read(ItemC)
-    #     ],
-    #     actions=['R', 'R']
-    # )
+    # print(test_case)
+    # print(test_case["name"])
+    actions_data = test_case["actions"]
 
+    rows_data = []
+    for rows, actions in zip(test_case["rows"], actions_data):
+        rows_value = []
+        for row, action in zip(rows["data"], actions):
+            if action == "READ":
+                rows_value.append(RowWithPrimaryKey(row["primary_key"], row["data"]))
+            else:
+                rows_value.append(
+                    RowWithPrimaryKey(
+                        row["primary_key"],
+                        row["data"],
+                        row["new"],
+                        row["table"],
+                        row["column"],
+                    )
+                )
 
-    # Test Case 2
-    # rows1 = Rows(
-    #     data=[
-    #         Row(id=1, data={"name": "Q"}), 
-    #         Row(id=3, data={"name": "Q"})
-    #     ],
-    #     actions=['R', 'W']
-    # )
+        rows_data.append(Rows(rows_value, rows["count"]))
 
-    # rows2 = Rows(
-    #     data=[
-    #         Row(id=2, data={"name": "Q"})
-    #     ],
-    #     actions=['W']
-    # )
+    # print(rows_data)
 
-    # rows1 = Rows(
-    #     data=[
-    #         Row(id=3, data={"name": "Y"}),  # T1 read(Y)
-    #         Row(id=9, data={"name": "X"})   # T1 read(X)
-    #     ],
-    #     actions=['R', 'R']
-    # )
-
-    # rows2 = Rows(
-    #     data=[
-    #         Row(id=2, data={"name": "Y"}),  # T2 read(Y)
-    #         Row(id=7, data={"name": "Z"})   # T2 abort
-    #     ],
-    #     actions=['R', 'R']  # A represents abort
-    # )
-
-    # rows3 = Rows(
-    #     data=[
-    #         Row(id=4, data={"name": "Y"}),  # T3 write(Y)
-    #         Row(id=5, data={"name": "Z"}),   # T3 write(Z)
-    #         Row(id=11, data={"name": "W"})  # T4 write(X)
-    #     ],
-    #     actions=['W', 'W', 'W']
-    # )
-
-    # rows4 = Rows(
-    #     data=[
-    #         Row(id=10, data={"name": "W"})
-    #     ],
-    #     actions=['R']
-    # )
-
-    # rows5 = Rows(
-    #     data=[
-    #         Row(id=1, data={"name": "X"}),  # T5 read(X)
-    #         Row(id=6, data={"name": "Z"}), # T5 write(W)
-    #         Row(id=13, data={"name": "Y"}),  # T5 write(Z)
-    #         Row(id=14, data={"name": "Z"})  # T5 write(Z)
-    #     ],
-    #     actions=['R', 'R', 'W', 'W']
-    # )
-
+    # print(actions_data)
 
     # Instantiate SQLabot and run transactions
     sqlabot = SQLabot()
     threads = []
-    for rows in [rows1, rows2]:
-        thread = threading.Thread(target=sqlabot.run_rows, args=(rows,))
+    for i in range(len(rows_data)):
+        thread = threading.Thread(
+            target=sqlabot.run_rows, args=(rows_data[i], actions_data[i])
+        )
         threads.append(thread)
         thread.start()
 
