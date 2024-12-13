@@ -56,6 +56,10 @@ class TestFailureRecovery(unittest.TestCase):
         print("[PASS] test_write_log")
 
     def test_recover(self):
+        log_start = LogEntry(
+            transaction_id=1,
+            action=ActionEnum.START,
+        )
         log_entry = LogEntry(
             transaction_id=1,
             action=ActionEnum.UPDATE,
@@ -66,6 +70,8 @@ class TestFailureRecovery(unittest.TestCase):
             new_value="new_value",
             timestamp=datetime.now(),
         )
+        self.failure_recovery.write_log(log_start)
+
         self.failure_recovery.write_log(log_entry)
         criteria = RecoverCriteria(transaction_id=1)
         self.failure_recovery.recover(criteria)
