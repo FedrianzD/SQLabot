@@ -527,32 +527,37 @@ class StorageEngine:
 
         return blocks_dict
 
-    def _insert_index(self, table_name: str, column_name: str,  block_num: int, row_idx: int, value):
+    def _insert_index(self, table_name: str, column_name: str, block_num: int, row_idx: int, value):
+        """
+        Insert one row to the index
+        """
         file_name = self.__get_index_file_name(table_name, column_name)
 
         bucket = self._hash(value)
-        next_block = bucket + 1
-
-        while (next_block != -1):
-            current_block = next_block
-            next_block = self._get_next_block(file_name, current_block)
-
-        rows = self._get_block(file_name, current_block)
+        current_block = bucket + 1
 
         new_entry = (value, block_num, row_idx)
-        appended_rows = rows.append(new_entry)
 
-        if (len(pickle.dumps(appended_rows)) > StorageEngine.BLOCK_SIZE):
-            prev_block = current_block
+        while current_block != -1:
+            rows = self._get_block(file_name, current_block)
 
-            current_block = self._get_free_block(file_name)
-            self._allocate_block(file_name, current_block, prev_block)
+            # Check if the current block has enough space
+            temp_rows = rows + [new_entry]
+            if len(pickle.dumps(temp_rows)) <= StorageEngine.BLOCK_SIZE:
+                # if has enough space
+                rows.append(new_entry)
+                self._set_block(file_name, current_block, rows)
+                return
 
-            self._set_block(file_name, current_block, new_entry)
-        else:
-            self._set_block(file_name, current_block, appended_rows)
+            next_block = self._get_next_block(file_name, current_block)
+            if next_block == -1:
+                break
+            current_block = next_block
 
-        return
+        # If no suitable block was found, allocate a new block
+        new_block = self._get_free_block(file_name)
+        self._allocate_block(file_name, new_block, current_block)
+        self._set_block(file_name, new_block, [new_entry])
     
     def _get_rows_using_index(self, table_name: str, column_name: str, conditions: List[Condition]):
         """
