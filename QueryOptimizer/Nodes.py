@@ -7,6 +7,7 @@ class NodeType(Enum):
     JOIN = "JOIN"
     CARTESIAN_PRODUCT = "CARTESIAN-PRODUCT"
     NATURAL_JOIN = "NATURAL-JOIN"
+    HASH_JOIN = "HASH-JOIN"
     UPDATE = "UPDATE"
     SET = "SET"
     ORDER_BY = "ORDER-BY"
@@ -15,7 +16,6 @@ class NodeType(Enum):
 
     def __str__(self):
         return self.value
-
 
 class ConditionNode:
     pass

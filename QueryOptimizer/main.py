@@ -18,27 +18,9 @@ class MiniDBMS:
         is_valid, error = self.query_validator.validate_query(query)
         if not error and is_valid:
             try:
-                query = query.strip()
-                if query.endswith(';'):
-                    query = query[:-1]
-                
-                tokens = query.split()
-                if not tokens:
-                    return "Empty query"
-                    
-                query_type = self.query_validator._identify_query_type(tokens[0])
-                
-                if query_type in [QueryType.SELECT, QueryType.UPDATE]:
-                    parsed_query = self.optimization_engine.parse_query(query)
-                    
-                    optimized_tree = self._optimize_query_tree(parsed_query.query_tree)
-                    
-                    print("\nOptimized Query Plan:")
-                    optimized_tree.print_tree()
-                    
-                    return f"Query optimized successfully"
-                    
-                return "Query executed successfully"
+                parsed_query = self.optimization_engine.parse_query(query)
+                optimized_tree = self._optimize_query_tree(parsed_query.query_tree)
+                return self.cost_engine.get_cost(optimized_tree)
                 
             except Exception as e:
                 return f"Error executing query: {str(e)}"

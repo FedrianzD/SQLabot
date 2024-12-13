@@ -5,9 +5,13 @@ from .QueryTree import QueryTree
 from .ParsedQuery import ParsedQuery
 from enum import Enum
 from .Nodes import NodeType, ConditionNode, ConditionLeaf, ConditionOperator
+from .QueryValidator import *
+from .RuleEngine import RuleEngine
 
 class ParseEngine:
     def __init__(self):
+        self.rule_engine = RuleEngine()
+        self.query_validator = QueryValidator()
         self.tokens = []
         self.pos = 0
         self.alias_map = {}
@@ -68,18 +72,48 @@ class ParseEngine:
         return [token.strip() for token in tokens if token.strip()]
 
     def parse_query(self, query: str) -> ParsedQuery:
+        is_valid, error = self.query_validator.validate_query(query)
+        if not error and is_valid:
+            query = query.strip()
+            if query.endswith(';'):
+                query = query[:-1]
+            
+            tokens = query.split()
+            if not tokens:
+                return "Empty query"
+                
+            query_type = self.query_validator._identify_query_type(tokens[0])
+
+
+            if query_type in [QueryType.SELECT, QueryType.UPDATE]:
+                parsed_query = self.process_parse_query(query)
+                return parsed_query
+            else :
+                raise ValueError("Invalid query type")
+        else:
+            raise ValueError(error)
+
+
+    def process_parse_query(self, query: str) -> ParsedQuery:
+
+        
             ops = ['SELECT', 'FROM', 'WHERE', 'JOIN', 'NATURAL', 'ON', 'AND', 'OR', 'UPDATE', 'SET', 'ORDER', 'BY', 'LIMIT', 'DESC', 'ASC', 'AS']
             raw_tokens = self.tokenize(query)
             self.tokens = [token.upper() if token.upper() in ops else token for token in raw_tokens]
             self.pos = 0
             self.alias_map = {}
-            print(self.tokens)
             if self.tokens[0] == "UPDATE":
                 tree = self.parse_update_statement()
                 return ParsedQuery(query, tree)
             else:
                 tree = self.parse_select_statement()
-                return ParsedQuery(query, tree)
+                tables = self.get_table_schemas()
+                self.resolve_bare_attributes(tree, tables)
+                self.expand_star(ParsedQuery(query, tree), tables)
+                tree.print_tree()
+                newTree = self.rule_engine.apply_rules(tree)
+                # tree = self.rule_engine.apply_rules(tree)
+                return ParsedQuery(query, newTree)
             
     def parse_update_statement(self) -> QueryTree:
         self.expect("UPDATE")
@@ -301,14 +335,6 @@ class ParseEngine:
             condition_str = self.replace_aliases_in_condition(' '.join(condition))
             return ConditionLeaf(condition_str)
 
-    def collect_join_conditions(self, node: QueryTree) -> List[str]:
-        conditions = []
-        if node.type in (NodeType.JOIN.value, NodeType.NESTED_LOOP_JOIN.value) and node.val:
-            conditions.append(node.val)
-        for child in node.childs:
-            conditions.extend(self.collect_join_conditions(child))
-        return conditions
-
     def expect(self, token: str):
         if self.pos < len(self.tokens) and self.tokens[self.pos] == token:
             self.pos += 1
@@ -346,61 +372,246 @@ class ParseEngine:
             return limit_node
         return None
     
+
+    def resolve_bare_attributes(self, query_tree: QueryTree, tables: dict):
+        """
+        Traverses the query tree and resolves bare attributes in SELECT and JOIN nodes
+        by adding appropriate table prefixes based on schema information. Transform NATURAL JOIN to JOIN with the same attribute of two tables. Also check if table name and attribute name is valid.
+        """
+        def validate_table(table_name: str):
+            """Validate if table exists in schema"""
+            if table_name not in tables:
+                raise ValueError(f"Invalid table name: {table_name}")
+
+        def validate_attribute(attr: str, table_name: str):
+            """Validate if attribute exists in table"""
+          
+            if attr.startswith("'") or attr.replace('.', '').isdigit():
+                return True
+                
+
+            if '.' in attr:
+                table, column = attr.split('.')
+                if table not in tables:
+                    raise ValueError(f"Invalid table name in attribute: {attr}")
+                if column not in tables[table]['attributes']:
+                    raise ValueError(f"Invalid attribute {column} for table {table}")
+
+            elif attr not in tables[table_name]['attributes']:
+                raise ValueError(f"Invalid attribute {attr} for table {table_name}")
+            return True
+        
+        def get_tables_from_subtree(node: QueryTree) -> list:
+     
+            if node.type == NodeType.TABLE.value:
+                return [node.val]
+            tables = []
+            for child in node.childs:
+                tables.extend(get_tables_from_subtree(child))
+            return tables
+        
+        def find_attribute_table(attr: str, available_tables: list) -> str:
+            """Find which table an attribute belongs to and validate it exists"""
+
+            if attr.startswith("'") or attr.replace('.', '').isdigit():
+                return None
+                
+            matching_tables = []
+            for table in available_tables:
+                if attr in tables[table]['attributes']:
+                    matching_tables.append(table)
+            
+            if len(matching_tables) == 1:
+                return matching_tables[0]
+            elif len(matching_tables) > 1:
+                raise ValueError(f"Ambiguous column reference: {attr} found in tables {matching_tables}")
+            else:
+                raise ValueError(f"Invalid attribute: {attr} not found in any available table")
+
+        def resolve_condition(condition: str, available_tables: list) -> str:
+            if not condition:
+                return condition
+            
+            tokens = condition.split()
+            resolved_tokens = []
+            
+            for token in tokens:
+                if token in ['AND', 'OR', '=', '<', '>', '<=', '>=', '<>', '(', ')']:
+                    resolved_tokens.append(token)
+                    continue
+                
+                if token.replace('.', '').isdigit() or (token.startswith("'") and token.endswith("'")):
+                    resolved_tokens.append(token)
+                    continue
+                
+                if '.' in token:
+                    table, attr = token.split('.')
+                   
+                    if table not in tables:
+                        raise ValueError(f"Invalid table name in condition: {table}")
+                    
+                    if table not in available_tables:
+                        raise ValueError(f"Referenced table '{table}' is not in FROM clause")
+            
+                    if attr not in tables[table]['attributes']:
+                        raise ValueError(f"Invalid attribute {attr} for table {table}")
+                    resolved_tokens.append(token)
+                    continue
+                
+                if not token.replace('.', '').isdigit():
+                    table = find_attribute_table(token, available_tables)
+                    if table:
+                        resolved_token = f"{table}.{token}"
+                        resolved_tokens.append(resolved_token)
+                    else:
+                        if not (token.startswith("'") and token.endswith("'")):
+                            raise ValueError(f"Invalid attribute in condition: {token}")
+                        resolved_tokens.append(token)
+                        
+            return ' '.join(resolved_tokens)
+        
+        def find_common_attributes(table1: str, table2: str) -> list:
+            """Find attributes that are common between two tables."""
+            attrs1 = set(tables[table1]['attributes'])
+            attrs2 = set(tables[table2]['attributes'])
+            return list(attrs1.intersection(attrs2))
+
+
+        def transform_natural_join(node: QueryTree) -> None:
+            """Transform a NATURAL-JOIN node into a JOIN node with appropriate conditions."""
+            if len(node.childs) != 2:
+                return
+            
+          
+            left_tables = get_tables_from_subtree(node.childs[0])
+            right_tables = get_tables_from_subtree(node.childs[1])
+            
+
+            left_table = left_tables[-1]  
+            right_table = right_tables[0]  
+
+            validate_table(left_table)
+            validate_table(right_table)
+
+            common_attrs = find_common_attributes(left_table, right_table)
+            
+
+            join_conditions = []
+            for attr in common_attrs:
+                join_conditions.append(f"{left_table}.{attr} = {right_table}.{attr}")
+            
+
+            node.type = NodeType.JOIN.value
+            node.val = " AND ".join(join_conditions)
+
+        def traverse_tree(node: QueryTree, available_tables: list):
+            if not node:
+                return
+
+           
+            def collect_tables(node: QueryTree):
+                if not node:
+                    return
+                if node.type == NodeType.TABLE.value:
+                    validate_table(node.val)
+                    if node.val not in available_tables:
+                        available_tables.append(node.val)
+                for child in node.childs:
+                    collect_tables(child)
+
+ 
+            def validate_and_resolve(node: QueryTree):
+                if not node:
+                    return
+
+                if node.type == NodeType.PROJECT.value and node.val != "*":
+                    for attr in node.val.split(','):
+                        attr = attr.strip()
+                        if '.' in attr:
+                            table, column = attr.split('.')
+                            if table not in available_tables:
+                                raise ValueError(f"Referenced table '{table}' is not in FROM clause")
+                            validate_attribute(attr, table)
+                        # else:
+                            # table = find_attribute_table(attr, available_tables)
+                            # if table:
+                            #     validate_attribute(attr, table)
+
+                if node.type == NodeType.NATURAL_JOIN.value:
+                    transform_natural_join(node)
+
+                if node.type == NodeType.SELECT.value:
+                    if isinstance(node.val, ConditionNode):
+                        def resolve_condition_node(cond_node: ConditionNode) -> ConditionNode:
+                            if isinstance(cond_node, ConditionLeaf):
+                                resolved_condition = resolve_condition(cond_node.condition, available_tables)
+                                cond_node.condition = resolved_condition
+                                return cond_node
+                            elif isinstance(cond_node, ConditionOperator):
+                                cond_node.left = resolve_condition_node(cond_node.left)
+                                cond_node.right = resolve_condition_node(cond_node.right)
+                                return cond_node
+                            return cond_node
+
+                        node.val = resolve_condition_node(node.val)
+
+                for child in node.childs:
+                    validate_and_resolve(child)
+
+            collect_tables(node)  
+            validate_and_resolve(node) 
+
+
+
+        all_tables = []
+        traverse_tree(query_tree, all_tables)
+        return query_tree
+
+
+    def expand_star(self, parsed_query: ParsedQuery, tables: dict):
+        """Expand '*' in SELECT clause to all attributes of the tables in the query."""
+        if parsed_query.query_tree.type != NodeType.PROJECT.value:
+            for child in parsed_query.query_tree.childs:
+                self.expand_star(ParsedQuery(parsed_query.query, child), tables)
+        query_tree = parsed_query.query_tree
+        query_tables = parsed_query.tables
+
+        if query_tree.type == NodeType.PROJECT.value and query_tree.val == "*":
+            all_attributes = []
+            for table in query_tables:
+                for attr in tables[table]['attributes']:
+                    if attr not in all_attributes:
+                        all_attributes.append(attr)
+            query_tree.val = ", ".join(all_attributes)
+
+        
+    def get_table_schemas(self):
+        return {
+            'Student': {
+                'attributes': ['StudentID', 'FullName', 'GPA'],
+            },
+            'Course': {
+                'attributes': ['CourseID', 'Year', 'CourseName', 'CourseDescription'],
+            },
+            'Attends': {
+                'attributes': ['StudentID', 'CourseID'],
+            }
+        }
+    
+       
+
     def example_query(self):
         queries = [
-            # BASIC SELECT FROM
-            "SELECT * FROM employee",
-
-            # SELECT FROM WHERE
-            "SELECT * FROM employee WHERE salary > 1000",
-
-            # CARTESIAN PRODUCT
-
-            "SELECT * FROM employee, department, location WHERE employee.dept_id = department.id",
-
-            # AS STATEMENT
-            "SELECT * FROM employee AS e, department AS d, location AS l WHERE e.dept_id = d.id",
-
-            # JOIN ON 
-            "SELECT * FROM employee JOIN department ON employee.dept_id = department.id JOIN location ON department.name = location.name WHERE employee.salary > 1000",
-
-            # NATURAL JOIN
-
-            "SELECT * FROM employee NATURAL JOIN department NATURAL JOIN location WHERE employee.salary > 1000",
-
-            # JOIN ON AND NATURAL JOIN
-
-            "SELECT * FROM employee JOIN department ON employee.dept_id = department.id NATURAL JOIN location WHERE employee.salary > 1000",
-
-            # WHERE
-            "SELECT * FROM employee NATURAL JOIN department NATURAL JOIN location WHERE employee.id = 1 AND employee.name <> 'John' AND employee.salary > 1000 AND employee.salary < 2000 AND employee.salary >= 1500 AND employee.salary <= 2500",
-
-            # ORDER BY
-            "SELECT * FROM employee ORDER BY salary DESC",
-
-            # LIMIT
-            "SELECT * FROM employee LIMIT 10",
-            
-            # ORDER BY AND LIMIT 
-            "SELECT * FROM employee ORDER BY salary DESC LIMIT 10",
-
-            # UPDATE 
-            "UPDATE employee SET salary = 2000 WHERE id = 1",
-
-            # COMBINE OR AND AND WITH COMPLEX JOIN CONDITIONS
-            "SELECT * FROM employee JOIN department ON employee.dept_id = department.id JOIN location ON department.name = location.name WHERE employee.salary > 1000 AND employee.salary < 2000 OR employee.salary > 3000 AND employee.salary < 4000",
-
-            # BRACKET CONDITIONS
-            "SELECT * FROM employee JOIN department ON employee.dept_id = department.id JOIN location ON department.name = location.name WHERE employee.salary > 1000 AND (employee.salary < 2000 OR (employee.salary > 3000 AND employee.salary < 4000))"
+            # "SELECT id FROM employee NATURAL JOIN department;",
+            "SELECT employee.id FROM employee NATURAL JOIN department ;"
         ]
         
         for query in queries:
             print(f"Query: {query}\n")
-            parsed_query = self.parse_query(query)
-            print("Query Tree:\n")
+            parsed_query = engine.parse_query(query)
             parsed_query.print_tree()
-            print(f"Tables: {parsed_query.tables}")
-            print("\n")
+
+
 if __name__ == "__main__":
     engine = ParseEngine()
     engine.example_query()
