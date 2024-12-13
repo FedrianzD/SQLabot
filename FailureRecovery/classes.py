@@ -3,7 +3,7 @@ from enum import Enum
 import os
 from StorageManager.classes import StorageEngine, DataWrite, Condition
 import pickle
-from typing import List, Optional, Dict
+from typing import List, Optional, Dict, Union
 from datetime import datetime
 import time
 from threading import Lock
@@ -29,15 +29,93 @@ class RecoverCriteria:
     transaction_id: Optional[int] = None
 
 
+class Node:
+    def __init__(self, key: str):
+        self.key = key
+        self.next: Optional[Node] = None
+
+
+class LinkedList:
+    def __init__(self, max_size=1000):
+        self.max_size = max_size
+        self.head: Optional[Node] = None
+        self.tail: Optional[Node] = None
+        self.size = 0
+
+    def insert_first(self, new_node: Node) -> None:
+        if self.head == None and self.tail == None:
+            self.head = new_node
+            self.tail = new_node
+            return
+        new_node.next = self.head
+        self.head = new_node
+        self.size += 1
+
+    def insert_last(self, new_node: Node) -> None:
+        if self.head == None and self.tail == None:
+            self.head = new_node
+            self.tail = new_node
+            return
+        self.tail.next = new_node
+        self.tail = new_node
+        self.size += 1
+
+    def remove(self, key: str) -> Union[None | Node]:
+        if self.head == None and self.tail == None:
+            return None
+        elif self.head == self.tail:
+            if self.head.key == key:
+                tmp = self.head
+                self.head = None
+                self.tail = None
+                self.size -= 1
+                return tmp
+            else:
+                return None
+        else:
+            curr = self.head
+            if curr.key == key:
+                self.head = curr.next
+                self.size -= 1
+                return curr
+
+            while curr.next != None:
+                if curr.next.key == key:
+                    res = curr.next
+                    curr.next = res.next
+                    self.size -= 1
+                    if curr.next == None:
+                        self.tail = curr
+                    return res
+                else:
+                    curr = curr.next
+            return None
+    
+    def pop_front(self) -> Union[Node | None]:
+        if self.head == None and self.tail == None:
+            return None
+        elif self.head == self.tail:
+            self.size -= 1
+            curr = self.head
+            self.head = None
+            self.tail = None
+            return curr
+        else:
+            self.size -= 1
+            curr = self.head
+            self.head = curr.next
+            return curr
+
+
 @dataclass
 class LogEntry:
     transaction_id: int
     action: ActionEnum
     table: Optional[str] = None
     primary_key: Optional[Dict[str, any]] = None
-    field: Optional[any] = None
-    old_value: Optional[any] = None
-    new_value: Optional[any] = None
+    field: Optional[List[any]] = None
+    old_value: Optional[List[any]] = None
+    new_value: Optional[List[any]] = None
     timestamp: Optional[datetime] = None
     checkpoint: bool = False
 
@@ -54,7 +132,11 @@ class Block:
 class FailureRecovery:
     ### CONSTRUCTOR
     def __init__(
-        self, max_buffer_size=1000, max_log_buffer_size=1000, log_file="log.dat", storage_manager_engine = None
+        self,
+        max_buffer_size=1000,
+        max_log_buffer_size=1000,
+        log_file="log.dat",
+        storage_manager_engine=None,
     ):
         self.buffer: List[Block] = []
         self.__max_buffer_size = max_buffer_size
@@ -109,7 +191,7 @@ class FailureRecovery:
             self.__log_buffer.append(log)
             if len(self.__log_buffer) >= self.__max_log_buffer_size:
                 self.__save_log_buffer()
-    
+
     def __save_buffer(self):
         for block in self.buffer:
             if block.is_updated:
@@ -147,9 +229,7 @@ class FailureRecovery:
         )
         return matches_id and matches_time
 
-    def __process_log_entry(
-        self, log_entry: LogEntry
-    ) -> None:
+    def __process_log_entry(self, log_entry: LogEntry) -> None:
         """Reverts a log entry change in the storage manager."""
         try:
             # swap the old and new values and write the log
@@ -173,9 +253,9 @@ class FailureRecovery:
             self.storage_manager_engine.write_block(
                 DataWrite(
                     log_entry.table,
-                    [log_entry.field],
+                    log_entry.field,
                     primary_keys,
-                    [log_entry.old_value],
+                    log_entry.old_value,
                 )
             )
         except Exception as e:
@@ -214,9 +294,7 @@ class FailureRecovery:
             else ProcessLogEnum.NOT_FOUND
         )
 
-    def recover(
-        self, criteria: RecoverCriteria
-    ) -> None:
+    def recover(self, criteria: RecoverCriteria) -> None:
         """Performs recovery based on the given criteria."""
         is_found = self.__process_log_buffer(
             self.storage_manager_engine, self.__log_buffer, criteria
@@ -224,7 +302,9 @@ class FailureRecovery:
         # read logs from file
         if is_found == ProcessLogEnum.NOT_FOUND:
             logs = self.load_log_buffer()
-            is_found = self.__process_log_buffer(self.storage_manager_engine, logs, criteria)
+            is_found = self.__process_log_buffer(
+                self.storage_manager_engine, logs, criteria
+            )
 
         if is_found == ProcessLogEnum.FAIL:
             print("This transaction has been commited or aborted")
@@ -289,9 +369,9 @@ class FailureRecovery:
                     self.storage_manager_engine.write_block(
                         DataWrite(
                             log_entry.table,
-                            [log_entry.field],
+                            log_entry.field,
                             primary_keys,
-                            [log_entry.new_value],
+                            log_entry.new_value,
                         )
                     )
                 elif log_entry.action == ActionEnum.START:
@@ -314,9 +394,9 @@ class FailureRecovery:
                         self.storage_manager_engine.write_block(
                             DataWrite(
                                 log_entry.table,
-                                [log_entry.field],
+                                log_entry.field,
                                 primary_keys,
-                                [log_entry.old_value],
+                                log_entry.old_value,
                             )
                         )
                         self.write_log(
@@ -359,9 +439,7 @@ class FailureRecovery:
             self.__save_checkpoint()
         return self.buffer
 
-    def put_in_buffer(
-        self, key: str, block: any
-    ) -> None:
+    def put_in_buffer(self, key: str, block: any) -> None:
         new_block = Block(key, block, time.time(), False)
 
         for i, existing_block in enumerate(self.buffer):
