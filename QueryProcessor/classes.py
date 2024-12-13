@@ -6,6 +6,7 @@ from QueryOptimizer.ParseEngine import ParseEngine
 from ConcurrencyControlManager.classes import *
 from dataclasses import dataclass
 import re
+from datetime import datetime
 
 @dataclass
 class Rows:
@@ -154,23 +155,39 @@ class QueryProcessor:
                 if isinstance(left_str, str) and isinstance(right_str, str):
                     parsed_conditionLeft = self.parseCondition(left_str)[0]
                     parsed_conditionRight = self.parseCondition(right_str)[0]
-                    # print(parsed_conditionLeft)
-                    dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionLeft["operand"].split(".")[1]),parsed_conditionLeft["operator"], self.convert_value(parsed_conditionLeft["value"])), Condition((parsed_conditionRight["operand"].split(".")[1]), parsed_conditionRight["operator"], self.convert_value(parsed_conditionRight["value"]))])
-                    # print(dataRetrive.column)
-                    # print(dataRetrive.conditions[0])
-                    # print(dataRetrive.table)
+                    print(parsed_conditionLeft)
+                    print(parsed_conditionRight)
+                    dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionLeft["operand"].split(".")[1]),parsed_conditionLeft["operator"], (parsed_conditionLeft["value"])), Condition((parsed_conditionRight["operand"].split(".")[1]), parsed_conditionRight["operator"], (parsed_conditionRight["value"]))])
+                    print(dataRetrive.column)
+                    for condition in dataRetrive.conditions:
+                        print(condition.column)
+                        print(condition.operator)
+                        print(condition.operand)
+                    print(dataRetrive.table)
                     rows = storageManager.read_block(dataRetrive)
 
                     return {"rows": rows}
                 else: 
                     if isinstance(left_str, str):
                         parsed_conditionLeft = self.parseCondition(left_str)[0]
-                        dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionLeft["operand"].split(".")[1]),parsed_conditionLeft["operator"], self.convert_value(parsed_conditionLeft["value"]))])
+                        dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionLeft["operand"].split(".")[1]),parsed_conditionLeft["operator"], (parsed_conditionLeft["value"]))])
+                        print(dataRetrive.column)
+                        for condition in dataRetrive.conditions:
+                            print(condition.column)
+                            print(condition.operator)
+                            print(condition.operand)
+                        print(dataRetrive.table)
                         rows = storageManager.read_block(dataRetrive)
                         return {"rows":  set(right_str["rows"]).intersection(rows)}
                     elif isinstance(right_str, str):
                         parsed_conditionRight = self.parseCondition(right_str)[0]
-                        dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionRight["operand"].split(".")[1]), parsed_conditionRight["operator"], self.convert_value(parsed_conditionRight["value"]))])
+                        dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionRight["operand"].split(".")[1]), parsed_conditionRight["operator"], (parsed_conditionRight["value"]))])
+                        print(dataRetrive.column)
+                        for condition in dataRetrive.conditions:
+                            print(condition.column)
+                            print(condition.operator)
+                            print(condition.operand)
+                        print(dataRetrive.table)
                         rows = storageManager.read_block(dataRetrive)
                         return {"rows":  set(left_str["rows"]).intersection(rows)}
                     else:
@@ -185,8 +202,20 @@ class QueryProcessor:
                     parsed_conditionRight = self.parseCondition(right_str)[0]
                     # print("parsed_conditionLeft")
                     # print(parsed_conditionLeft)
-                    dataRetriveLeft = DataRetrieval([table], list(), [Condition((parsed_conditionLeft["operand"].split(".")[1]),parsed_conditionLeft["operator"], self.convert_value(parsed_conditionLeft["value"]))])
-                    dataRetriveRight = DataRetrieval([table], list(), [Condition((parsed_conditionRight["operand"].split(".")[1]), parsed_conditionRight["operator"], self.convert_value(parsed_conditionRight["value"]))])
+                    dataRetriveLeft = DataRetrieval([table], list(), [Condition((parsed_conditionLeft["operand"].split(".")[1]),parsed_conditionLeft["operator"], (parsed_conditionLeft["value"]))])
+                    dataRetriveRight = DataRetrieval([table], list(), [Condition((parsed_conditionRight["operand"].split(".")[1]), parsed_conditionRight["operator"], (parsed_conditionRight["value"]))])
+                    print(dataRetriveLeft.column)
+                    for condition in dataRetriveLeft.conditions:
+                        print(condition.column)
+                        print(condition.operator)
+                        print(condition.operand)
+                    print(dataRetriveLeft.table)
+                    print(dataRetriveRight.column)
+                    for condition in dataRetriveRight.conditions:
+                        print(condition.column)
+                        print(condition.operator)
+                        print(condition.operand)
+                    print(dataRetriveRight.table)
                     rowsLeft = storageManager.read_block(dataRetriveLeft)
                     rowsRight = storageManager.read_block(dataRetriveRight)
                     unique_set = {json.dumps(row.data, sort_keys=True) for row in rowsLeft + rowsRight}
@@ -195,14 +224,26 @@ class QueryProcessor:
                 else: 
                     if isinstance(left_str, str):
                         parsed_conditionLeft = self.parseCondition(left_str)[0]
-                        dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionLeft["operand"].split(".")[1]),parsed_conditionLeft["operator"], self.convert_value(parsed_conditionLeft["value"]))])
+                        dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionLeft["operand"].split(".")[1]),parsed_conditionLeft["operator"], (parsed_conditionLeft["value"]))])
+                        print(dataRetrive.column)
+                        for condition in dataRetrive.conditions:
+                            print(condition.column)
+                            print(condition.operator)
+                            print(condition.operand)
+                        print(dataRetrive.table)
                         rowsLeft = storageManager.read_block(dataRetrive)
                         unique_set = {json.dumps(row.data, sort_keys=True) for row in rowsLeft + right_str["rows"]}
                         rows = [Row(json.loads(row)) for row in unique_set]
                         return {"rows":  rows}
                     elif isinstance(right_str, str):
                         parsed_conditionRight = self.parseCondition(right_str)[0]
-                        dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionRight["operand"].split(".")[1]), parsed_conditionRight["operator"], self.convert_value(parsed_conditionRight["value"]))])
+                        dataRetrive = DataRetrieval([table], list(), [Condition((parsed_conditionRight["operand"].split(".")[1]), parsed_conditionRight["operator"], (parsed_conditionRight["value"]))])
+                        print(dataRetrive.column)
+                        for condition in dataRetrive.conditions:
+                            print(condition.column)
+                            print(condition.operator)
+                            print(condition.operand)
+                        print(dataRetrive.table)
                         rowsRight = storageManager.read_block(dataRetrive)
                         unique_set = {json.dumps(row.data, sort_keys=True) for row in left_str["rows"] + rowsRight}
                         rows = [Row(json.loads(row)) for row in unique_set]
@@ -253,7 +294,7 @@ class QueryProcessor:
                 if node.type == "NESTED-LOOP-JOIN" or node.type == "JOIN":
                     if isinstance(node.val, ConditionLeaf):
                         cond = node.val.condition
-                        if  "=" in node.val:
+                        if  "=" in cond:
                             pattern = r"(\w+\.\w+)\s*=\s*(\w+\.\w+)"
                             match = re.match(pattern, cond)
                             leftAtr = match.group(1)
@@ -292,7 +333,13 @@ class QueryProcessor:
                         result["rows"] = rows["rows"]
                     elif isinstance(rows, str):
                         parsed_condition = self.parseCondition(rows)[0]
-                        dataRetrive = DataRetrieval([result["table"]], list(), [Condition((parsed_condition["operand"].split(".")[1]),parsed_condition["operator"], self.convert_value(parsed_condition["value"]))])
+                        dataRetrive = DataRetrieval([result["table"]], list(), [Condition((parsed_condition["operand"].split(".")[1]),parsed_condition["operator"], (parsed_condition["value"]))])
+                        print(dataRetrive.column)
+                        for condition in dataRetrive.conditions:
+                            print(condition.column)
+                            print(condition.operator)
+                            print(condition.operand)
+                        print(dataRetrive.table)
                         rows = storageManager.read_block(dataRetrive)
                         result["rows"] = rows
                     
@@ -318,7 +365,7 @@ class QueryProcessor:
                         if (not ccManager.validate_object(RowWithPrimaryKey(row_primary_key, row.data), transaction_id, Action.READ)):
                             return False
                 res = [{column: row.data[column] for column in result["columns"]} for row in result["rows"]]
-                return {"rows": Rows(res, len(res))}
+                return {"columns": result["columns"], "rows": Rows(res, len(res))}
            
             elif node.type == "UPDATE":
                 result = self.read_tree(ccManager, storageManager, transaction_id, node.childs[0])
@@ -341,11 +388,11 @@ class QueryProcessor:
                         condition.append(Condition(key, "=", row.data[key]))
                     datawrite = DataWrite(table_name, result['columns'], condition, result['value']) # pake primary key buat updatenya
                     # rowsUpdated = storageManager.write_block(datawrite)
-                    print("Condition", datawrite.condition[0].operator)
-                    print(datawrite.condition[0].operand)
-                    print(datawrite.condition[0].column)
+                    for condition in datawrite.condition:
+                        print("Condition", condition.operator, condition.operand, condition.column)
                     print(datawrite.new_val)
                     print(datawrite.table)
+                    print(result['columns'])
                     rowsUpdated += storageManager.write_block(datawrite)
                 return {"rows": Rows(result["rows"], rowsUpdated)}
             
@@ -358,67 +405,71 @@ class QueryProcessor:
                 values = []
                 for col in colSplit:
                     column, value = map(str.strip, col.split("=", 1))
-                    columns.append(column.split(".")[1])
-                    values.append(self.convert_value(value))
+                    if "." in column:
+                        columns.append(column.split(".")[1])
+                    else: 
+                        columns.append(column)
+                    values.append((value))
                 return {"table": result["table"], "value": values, "columns": columns, "rows": result["rows"]}
             
             elif node.type == "LIMIT":
-                print("LIMIT")
                 result = self.read_tree(ccManager, storageManager, transaction_id, node.childs[0])
                 if result == False:
                     return False
-                result = result["rows"][:int(node.val)]
-                return {"rows": result}
+                result = result["rows"].data[:int(node.val)]
+                return {"rows": Rows(result, len(result))}
             
-            elif node.type == "ORDER BY":
-                print("ORDER BY")
+            elif node.type == "ORDER-BY":
                 result = self.read_tree(ccManager, storageManager, transaction_id, node.childs[0])
                 if result == False:
                     return False
                 splitted = node.val.split(' ')
-                mode = splitted[0].upper()
-                columns = splitted[1]
+                columns = splitted[0]
+                mode = splitted[1].upper()
 
                 if result["rows"] is not None:
-                    column_index = result["columns"].index(columns)
-                    
                     sorted_rows = sorted(
-                        result["rows"], 
-                        key=lambda row: row[column_index], 
+                        result["rows"].data, 
+                        key=lambda row: row[columns], 
                         reverse=(mode == "DESC")
                     )
                     result["rows"] = sorted_rows
                 
-                return {"rows": result["rows"]}
+                return {"rows": Rows(result["rows"], len(result["rows"]))}
             
     def execute_query(self, query: str, queryOptimizer: ParseEngine, ccManager: ConcurrencyControlManager, storageManager: StorageEngine):
-        query = query.lower().split(";")
-        isBegin = query[0].startswith("begin transaction")
+        isBegin = query.startswith("begin transaction")
+        if isBegin:
+            query = query.split(";")
         result = []
+        print(query)
         if isBegin:
             # begin transaction
             print("begin transaction")
             transaction_id = ccManager.begin_transaction()
             i = 1
-            while "commit" not in query[i]:
+            while query[i] != "commit;":
                 parsedQuery = queryOptimizer.parse_query(query[i] + ";") # sementara pake parse_query
                 parsedQuery.print_tree()
+
+                print('----------------')
+
                 if parsedQuery is None:
                     return ExecutionResult(transaction_id, None, "Invalid query", None, query)
-                # queryPlan = queryOptimizer.optimize_query(parsedQuery)
                 res = self.read_tree(ccManager, storageManager, transaction_id, parsedQuery.query_tree)
-                # while res == False:
-                #     transaction_id = ccManager.begin_transaction()
-                #     res = self.read_tree(ccManager, storageManager, transaction_id, parsedQuery.query_tree)
+                while res == False:
+
+                    transaction_id = ccManager.begin_transaction()
+                    res = self.read_tree(ccManager, storageManager, transaction_id, parsedQuery.query_tree)
                 i += 1
-                result.append(ExecutionResult(transaction_id, None, "", res['rows'], query))
+                result.append(ExecutionResult(transaction_id, datetime.now(), "Berhasil", res['rows'], query))
             # selesai read_tree
             ccManager.end_transaction(transaction_id)
             return result
         else:
             # tidak begin transaction
 
-            parsedQuery = queryOptimizer.parse_query(query[0] + ";")
+            parsedQuery = queryOptimizer.parse_query(query)
             parsedQuery.print_tree()
 
             print('----------------')
@@ -432,13 +483,7 @@ class QueryProcessor:
             if parsedQuery is None:
                 result.append(ExecutionResult(transaction_id, None, "Invalid query", None, query))
                 return result
-            # queryPlan = queryOptimizer.optimize_query(parsedQuery)
-            # res = self.read_tree(queryPlan.query_tree)
-
-            # res = self.read_tree(parsedQuery) // CHANGED
-            # selesai read_tree
-            ccManager.end_transaction(transaction_id)
-            result.append(ExecutionResult(transaction_id, None, "", res['rows'], query))
+            result.append(ExecutionResult(transaction_id, datetime.now(), "Berhasil", res['rows'], query))
             return result
         
         

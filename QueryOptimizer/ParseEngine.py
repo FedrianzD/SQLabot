@@ -112,10 +112,8 @@ class ParseEngine:
                 tables = self.get_table_schemas()
                 self.resolve_bare_attributes(tree, tables)
                 self.expand_star(ParsedQuery(query, tree), tables)
-                tree.print_tree()
-                newTree = self.rule_engine.apply_rules(tree)
-                # tree = self.rule_engine.apply_rules(tree)
-                return ParsedQuery(query, newTree)
+                new_tree = self.rule_engine.apply_rules(tree)
+                return ParsedQuery(query, new_tree)
             
     def parse_update_statement(self) -> QueryTree:
         self.expect("UPDATE")
@@ -591,14 +589,13 @@ class ParseEngine:
         return self.storage_engine.get_metadata()
 
     def get_table_schemas(self):
-        print(self.get_metadata())
         metadata = self.get_metadata()
         table_schemas = {}
         for table_name, table_info in metadata.items():
+            if not isinstance(table_info, dict):
+                continue 
             attributes = [column[0] for column in table_info['columns']]
             table_schemas[table_name] = {'attributes': attributes}
-        print("tes")
-        print(table_schemas)
         return table_schemas
         # return {
         #     'Student': {

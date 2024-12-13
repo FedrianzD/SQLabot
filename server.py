@@ -44,7 +44,15 @@ def handle_client(client_socket, sqlabot, result_queue):
             if isinstance(result, dict) and "error" in result:
                 response = json.dumps({"status": "error", "message": result["error"]})
             else:
-                response = json.dumps({"status": "success", "data": result.data.data})
+                data = []
+                for res in result:
+                    sublist = []
+                    for item in res.data.data:
+                        sublist.append(item)
+
+                    data.append(sublist)
+                response = json.dumps({"status": "success", "data": data})
+
         else:
             response = json.dumps({"status": "error", "message": "No result available"})
 

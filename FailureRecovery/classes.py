@@ -3,10 +3,10 @@ from enum import Enum
 import os
 from StorageManager.classes import StorageEngine, DataWrite, Condition
 import pickle
-from typing import List, Optional, Dict
+from typing import List, Optional, Dict, Any
 from datetime import datetime
 import time
-from threading import Lock
+from threading import Lock, Thread, Event
 
 
 class ActionEnum(Enum):
@@ -29,15 +29,90 @@ class RecoverCriteria:
     transaction_id: Optional[int] = None
 
 
+class Node:
+    def __init__(self, key: str):
+        self.key = key
+        self.next: Optional[Node] = None
+
+
+class LinkedList:
+    def __init__(self, max_size=1000):
+        self.max_size = max_size
+        self.head: Optional[Node] = None
+        self.tail: Optional[Node] = None
+        self.size = 0
+
+    def insert_first(self, new_node: Node) -> None:
+        if self.size >= self.max_size:
+            raise OverflowError("Maximum size of LinkedList reached")
+        if self.head is None and self.tail is None:
+            self.head = new_node
+            self.tail = new_node
+        else:
+            new_node.next = self.head
+            self.head = new_node
+        self.size += 1
+
+    def insert_last(self, new_node: Node) -> None:
+        if self.size >= self.max_size:
+            raise OverflowError("Maximum size of LinkedList reached")
+        if self.head is None and self.tail is None:
+            self.head = new_node
+            self.tail = new_node
+        else:
+            self.tail.next = new_node
+            self.tail = new_node
+        self.size += 1
+
+    def remove(self, key: str) -> Optional[Node]:
+        if self.head is None:
+            return None
+        if self.head == self.tail:
+            if self.head.key == key:
+                tmp = self.head
+                self.head = None
+                self.tail = None
+                self.size -= 1
+                return tmp
+            return None
+
+        curr = self.head
+        if curr.key == key:
+            self.head = curr.next
+            self.size -= 1
+            return curr
+
+        while curr.next is not None:
+            if curr.next.key == key:
+                removed = curr.next
+                curr.next = removed.next
+                if removed == self.tail:
+                    self.tail = curr
+                self.size -= 1
+                return removed
+            curr = curr.next
+        return None
+
+    def pop_front(self) -> Optional[Node]:
+        if self.head is None:
+            return None
+        tmp = self.head
+        self.head = self.head.next
+        self.size -= 1
+        if self.head is None:  # List is now empty
+            self.tail = None
+        return tmp
+
+
 @dataclass
 class LogEntry:
     transaction_id: int
     action: ActionEnum
     table: Optional[str] = None
-    primary_key: Optional[Dict[str, any]] = None
-    field: Optional[any] = None
-    old_value: Optional[any] = None
-    new_value: Optional[any] = None
+    primary_key: Optional[Dict[str, Any]] = None
+    field: Optional[List[Any]] = None
+    old_value: Optional[List[Any]] = None
+    new_value: Optional[List[Any]] = None
     timestamp: Optional[datetime] = None
     checkpoint: bool = False
 
@@ -45,26 +120,40 @@ class LogEntry:
 @dataclass
 class Block:
     key: str
-    block: any
+    block: Any
     last_used: time
     is_updated: bool
 
 
-# TODO: add periodic checkpoint save
+# TODO: INTEGRATION T__T
 class FailureRecovery:
     ### CONSTRUCTOR
     def __init__(
-        self, max_buffer_size=1000, max_log_buffer_size=1000, log_file="log.dat"
+        self,
+        max_buffer_size=1000,
+        max_log_buffer_size=10,
+        log_file="log.dat",
+        storage_manager_engine=None,
     ):
-        self.buffer: List[Block] = []
-        self.__max_buffer_size = max_buffer_size
-        self.__last_elmt = 0
+        # UNCOMMENT IF NEEDED
+        # self.buffer: List[Block] = []
+        # self.__max_buffer_size = max_buffer_size
+        # self.__last_elmt = 0
         self.__log_buffer: List[LogEntry] = []
         self.__max_log_buffer_size = max_log_buffer_size
         self.__log_file = log_file
         self.__save_load_lock = Lock()
         self.__log_lock = Lock()
+        self.__buffer_lock = Lock()
         self.__initialize_log_file()
+        self.__buffer_linked_list = LinkedList(max_size=max_buffer_size)
+        self.__buffer_map: Dict[str, Block] = {}
+        self.storage_manager_engine: StorageEngine = storage_manager_engine
+        self._stop_checkpoint_thread = Event()
+        self._checkpoint_thread = Thread(
+            target=self._run_checkpoint_periodically, daemon=True
+        )
+        self._checkpoint_thread.start()
 
     ### LOAD, WRITE, AND SAVE LOGS
     def __initialize_log_file(self):
@@ -109,21 +198,48 @@ class FailureRecovery:
             if len(self.__log_buffer) >= self.__max_log_buffer_size:
                 self.__save_log_buffer()
 
-    # TODO: add thread-safe checkpoint
-    def __save_checkpoint(self, storage_manager: StorageEngine) -> None:
-        # save log buffer
-        # set the last log (if exists) as the checkpoint
-        log_buffer_len = len(self.__log_buffer)
-        if log_buffer_len > 0:
-            self.__log_buffer[log_buffer_len - 1].checkpoint = True
-        self.__save_log_buffer()
+    def __save_buffer(self):
+        """Saves buffer to storage"""
+        for block in self.__buffer_map.values():
+            if block.is_updated:
+                filename, block_number = block.key.split("@")
+                self.storage_manager_engine._write_block(
+                    filename, block_number, block.block
+                )
 
+    def _run_checkpoint_periodically(self):
+        """Background thread to save checkpoints every 5 minutes."""
+        while not self._stop_checkpoint_thread.is_set():
+            time.sleep(300)  # Wait for 5 minutes
+            try:
+                self.__save_checkpoint()
+            except Exception as e:
+                print(f"Error in periodic checkpoint: {e}")
+
+    def stop_checkpoint_thread(self):
+        """Stops the background checkpoint-saving thread."""
+        self._stop_checkpoint_thread.set()  # Signal the thread to stop
+        self._checkpoint_thread.join()  # Wait for the thread to finish
+        print("Checkpoint-saving thread has been stopped.")
+
+    ## PREVIOUS VERSION
+    # def __save_buffer(self):
+    #     for block in self.__buffer_map.values():
+    #         if block.is_updated:
+    #             filename, block_number = block.key.split("@")
+    #             self.storage_manager_engine._write_block(
+    #                 filename, block_number, block.block
+    #             )
+
+    def __save_checkpoint(self) -> None:
+        # save log buffer
+        with self.__log_lock:
+            log_buffer_len = len(self.__log_buffer)
+            if log_buffer_len > 0:
+                self.__log_buffer[log_buffer_len - 1].checkpoint = True
+            self.__save_log_buffer()
         # save buffer
-        self.__save_buffer()  # TODO: implement this function or just pass it to storage manager
-        storage_manager.write_checkpoint(
-            self.buffer
-        )  # TODO: use storage manager implementation
-        self.buffer.clear()
+        self.__save_buffer()
         print("Checkpoint has been saved")
 
     ### RECOVERY-RELATED FUNCTIONS
@@ -142,9 +258,7 @@ class FailureRecovery:
         )
         return matches_id and matches_time
 
-    def __process_log_entry(
-        self, storage_manager: StorageEngine, log_entry: LogEntry
-    ) -> None:
+    def __process_log_entry(self, log_entry: LogEntry) -> None:
         """Reverts a log entry change in the storage manager."""
         try:
             # swap the old and new values and write the log
@@ -162,15 +276,15 @@ class FailureRecovery:
 
             # apply the revert in the storage manager
             primary_keys = []
-            for key, value in log_entry.primary_key:
+            for key, value in log_entry.primary_key.items():
                 primary_keys.append(Condition(key, "=", value))
 
-            storage_manager.write_block(
+            self.storage_manager_engine.write_block(
                 DataWrite(
                     log_entry.table,
-                    [log_entry.field],
+                    log_entry.field,
                     primary_keys,
-                    [log_entry.old_value],
+                    log_entry.old_value,
                 )
             )
         except Exception as e:
@@ -178,7 +292,6 @@ class FailureRecovery:
 
     def __process_log_buffer(
         self,
-        storage_manager: StorageEngine,
         log_buffer: List[LogEntry],
         criteria: RecoverCriteria,
     ) -> ProcessLogEnum:
@@ -203,24 +316,22 @@ class FailureRecovery:
             idx -= 1
         # process the log entries
         for log_entry in processed_log:
-            self.__process_log_entry(storage_manager, log_entry)
+            self.__process_log_entry(log_entry)
         return (
             ProcessLogEnum.FOUND
             if idx >= 0 and log_buffer[idx].action == ActionEnum.START
             else ProcessLogEnum.NOT_FOUND
         )
 
-    def recover(
-        self, storage_manager: StorageEngine, criteria: RecoverCriteria
-    ) -> None:
+    def recover(self, criteria: RecoverCriteria) -> None:
         """Performs recovery based on the given criteria."""
-        is_found = self.__process_log_buffer(
-            storage_manager, self.__log_buffer, criteria
-        )
+        with self.__log_lock:
+            log_buffer = self.__log_buffer
+        is_found = self.__process_log_buffer(log_buffer, criteria)
         # read logs from file
         if is_found == ProcessLogEnum.NOT_FOUND:
             logs = self.load_log_buffer()
-            is_found = self.__process_log_buffer(storage_manager, logs, criteria)
+            is_found = self.__process_log_buffer(logs, criteria)
 
         if is_found == ProcessLogEnum.FAIL:
             print("This transaction has been commited or aborted")
@@ -237,7 +348,7 @@ class FailureRecovery:
         else:
             print("No start found")
 
-    def recover_system(self, storage_manager: StorageEngine) -> None:
+    def recover_system(self) -> None:
         """
         Perform system recovery using redo and undo phases.
         """
@@ -279,15 +390,15 @@ class FailureRecovery:
             try:
                 if log_entry.action == ActionEnum.UPDATE:
                     primary_keys = []
-                    for key, value in log_entry.primary_key:
+                    for key, value in log_entry.primary_key.items():
                         primary_keys.append(Condition(key, "=", value))
                     # redo the operation
-                    storage_manager.write_block(
+                    self.storage_manager_engine.write_block(
                         DataWrite(
                             log_entry.table,
-                            [log_entry.field],
+                            log_entry.field,
                             primary_keys,
-                            [log_entry.new_value],
+                            log_entry.new_value,
                         )
                     )
                 elif log_entry.action == ActionEnum.START:
@@ -304,15 +415,15 @@ class FailureRecovery:
                 if log_entry.transaction_id in undo_list:
                     if log_entry.action == ActionEnum.UPDATE:
                         primary_keys = []
-                        for key, value in log_entry.primary_key:
+                        for key, value in log_entry.primary_key.items():
                             primary_keys.append(Condition(key, "=", value))
                         # undo the update
-                        storage_manager.write_block(
+                        self.storage_manager_engine.write_block(
                             DataWrite(
                                 log_entry.table,
-                                [log_entry.field],
+                                log_entry.field,
                                 primary_keys,
-                                [log_entry.old_value],
+                                log_entry.old_value,
                             )
                         )
                         self.write_log(
@@ -350,46 +461,79 @@ class FailureRecovery:
             print("System recovery completed successfully.")
 
     ### BUFFER-RELATED FUNCTIONS
-    def get_buffer(self, storage_manager: StorageEngine) -> List[Block]:
-        if len(self.buffer) >= self.__max_buffer_size:
-            self.__save_checkpoint(storage_manager)
-        return self.buffer
+    ## PREVIOUS VERSION
+    # def get_buffer(self) -> Any:
+    #     if len(self.buffer) >= self.__max_buffer_size:
+    #         self.__save_checkpoint()
+    #     return self.buffer
 
-    def put_in_buffer(
-        self, key: str, block: any, storage_manager: StorageEngine
-    ) -> None:
-        new_block = Block(key, block, time.time(), False)
+    def put_in_buffer(self, key: str, block: Any, updated=False) -> None:
+        with self.__buffer_lock:
+            new_block = Block(key, block, time.time(), updated)
+            # check if there's buffer with the same key
+            prev = self.__buffer_linked_list.remove(key)
+            if prev is None:
+                if self.__buffer_linked_list.size >= self.__buffer_linked_list.max_size:
+                    # pop the last recently used element
+                    lst = self.__buffer_linked_list.pop_front()
+                    lst_block = self.__buffer_map[lst.key]
+                    if lst_block.is_updated:
+                        # update the block is this block is updated
+                        filename, block_number = lst_block.key.split("@")
+                        self.storage_manager_engine._write_block(
+                            filename, block_number, lst_block.block
+                        )
+                        # write log to buffer
+                        with self.__log_lock:
+                            self.__save_log_buffer()
+                    # delete entry from dictionary
+                    self.__buffer_map.pop(lst.key)
+            self.__buffer_linked_list.insert_last(Node(key))
+            self.__buffer_map[key] = new_block
 
-        for i, existing_block in enumerate(self.buffer):
-            if existing_block.key == key:
-                self.buffer[i] = new_block
-                self.__last_elmt = len(self.buffer)
-                return
+    def get_from_buffer(self, key) -> Any:
+        with self.__buffer_lock:
+            if key not in self.__buffer_map:
+                return None
+            prev = self.__buffer_linked_list.remove(key)
+            self.__buffer_linked_list.insert_last(Node(key))
+            self.__buffer_map[key].last_used = time.time()
+            return self.__buffer_map[key].block
 
-        if self.__last_elmt <= self.__max_buffer_size - 1:
-            self.buffer.append(new_block)
-            self.__last_elmt = len(self.buffer)
-            return
+    ## PREVIOUS VERSION
+    # def put_in_buffer(self, key: str, block: Any, updated=False) -> None:
+    #     new_block = Block(key, block, time.time(), updated)
 
-        lru_time = self.buffer[0].last_used
-        lru_idx = 0
+    #     for i, existing_block in enumerate(self.buffer):
+    #         if existing_block.key == key:
+    #             self.buffer[i] = new_block
+    #             self.__last_elmt = len(self.buffer)
+    #             return
 
-        for i in range(self.__last_elmt):
-            if self.buffer[i].last_used < lru_time:
-                lru_time = self.buffer[i].last_used
-                lru_idx = i
+    #     if self.__last_elmt <= self.__max_buffer_size - 1:
+    #         self.buffer.append(new_block)
+    #         self.__last_elmt = len(self.buffer)
+    #         return
 
-        if self.buffer[lru_idx].is_updated:
-            filename, block_number = self.buffer[lru_idx].key.split("@")
-            storage_manager._write_block(
-                filename, block_number, self.buffer[lru_idx].block
-            )
+    #     lru_time = self.buffer[0].last_used
+    #     lru_idx = 0
 
-        self.buffer[lru_idx] = new_block
+    #     for i in range(self.__last_elmt):
+    #         if self.buffer[i].last_used < lru_time:
+    #             lru_time = self.buffer[i].last_used
+    #             lru_idx = i
 
-    def get_from_buffer(self, key):
-        for _, existing_block in enumerate(self.buffer):
-            if existing_block.key == key:
-                existing_block.last_used = time.time()
-                return existing_block.block
-        return None
+    #     if self.buffer[lru_idx].is_updated:
+    #         filename, block_number = self.buffer[lru_idx].key.split("@")
+    #         self.storage_manager_engine._write_block(
+    #             filename, block_number, self.buffer[lru_idx].block
+    #         )
+
+    #     self.buffer[lru_idx] = new_block
+
+    # def get_from_buffer(self, key):
+    #     for _, existing_block in enumerate(self.buffer):
+    #         if existing_block.key == key:
+    #             existing_block.last_used = time.time()
+    #             return existing_block.block
+    #     return None
