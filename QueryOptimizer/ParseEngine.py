@@ -7,10 +7,12 @@ from enum import Enum
 from .Nodes import NodeType, ConditionNode, ConditionLeaf, ConditionOperator
 from .QueryValidator import *
 from .RuleEngine import RuleEngine
+from StorageManager.classes import StorageEngine
 
 class ParseEngine:
     def __init__(self):
         self.rule_engine = RuleEngine()
+        self.storage_engine = StorageEngine()
         self.query_validator = QueryValidator()
         self.tokens = []
         self.pos = 0
@@ -585,19 +587,31 @@ class ParseEngine:
                         all_attributes.append(attr)
             query_tree.val = ", ".join(all_attributes)
 
-        
+    
+    def get_metadata(self):
+        return self.storage_engine.get_metadata()
+
     def get_table_schemas(self):
-        return {
-            'Student': {
-                'attributes': ['StudentID', 'FullName', 'GPA'],
-            },
-            'Course': {
-                'attributes': ['CourseID', 'Year', 'CourseName', 'CourseDescription'],
-            },
-            'Attends': {
-                'attributes': ['StudentID', 'CourseID'],
-            }
-        }
+        print(self.get_metadata())
+        metadata = self.get_metadata()
+        table_schemas = {}
+        for table_name, table_info in metadata.items():
+            attributes = [column[0] for column in table_info['columns']]
+            table_schemas[table_name] = {'attributes': attributes}
+        print("tes")
+        print(table_schemas)
+        return table_schemas
+        # return {
+        #     'Student': {
+        #         'attributes': ['StudentID', 'FullName', 'GPA'],
+        #     },
+        #     'Course': {
+        #         'attributes': ['CourseID', 'Year', 'CourseName', 'CourseDescription'],
+        #     },
+        #     'Attends': {
+        #         'attributes': ['StudentID', 'CourseID'],
+        #     }
+        # }
     
        
 
