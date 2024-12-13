@@ -6,12 +6,13 @@ from StorageManager.classes import StorageEngine, Statistic
 from .QueryTree import QueryTree
 from .Nodes import NodeType, ConditionNode, ConditionLeaf, ConditionOperator
 from .CostUtils import CostUtils
+
 class CostEngine:
-    def __init__(self):
-        self.storage_engine = StorageEngine()
-        self.size_estimator = SizeEstimator(self.storage_engine)
+    def __init__(self, storage_engine: Optional[StorageEngine] = None, stats_cache: Optional[Dict[str, Statistic]] = None):
+        self.storage_engine = storage_engine or StorageEngine()
         self.cost_calculator = CostCalculator()
-        self._stats_cache: Dict[str, Statistic] = {}
+        self._stats_cache = stats_cache or {}
+        self.size_estimator = SizeEstimator(storage_engine=self.storage_engine, stats_cache=self._stats_cache)
 
     # ! THIS IS MAIN FUNCTION WILL BE CALLED
     def get_cost(self, query_tree: QueryTree) -> float:
@@ -73,7 +74,7 @@ class CostEngine:
             has_index = self._has_index(node)
             is_key = self._is_key_attribute(self._extract_attribute_from_condition(condition), child_stats)
             selection_type = self._determine_selection_type(condition, has_index, is_key)
-            print(f"\nSelected selection type: {selection_type}")
+            # print(f"\nSelected selection type: {selection_type}")
             return self.cost_calculator.calculate_selection_cost(
                 selection_type=selection_type,
                 stats=child_stats,
@@ -90,7 +91,7 @@ class CostEngine:
                 has_index = self._has_index_for_condition(condition_str)
                 is_key = self._is_key_attribute(self._extract_attribute_from_condition(condition_str), stats)
                 selection_type = self._determine_selection_type(condition_str, has_index, is_key)
-                print(f"\nSelected selection type: {selection_type}")
+                # print(f"\nSelected selection type: {selection_type}")
                 
                 cost = self.cost_calculator.calculate_selection_cost(
                     selection_type=selection_type,
@@ -306,7 +307,7 @@ class CostEngine:
                 costs.append((JoinMethod.INDEXED_NESTED_LOOP, inl_cost))
             
             best_method, best_cost = min(costs, key=lambda x: x[1])
-            print(f"\nSelected join method: {best_method} with cost {best_cost}")
+            # print(f"\nSelected join method: {best_method} with cost {best_cost}")
             return best_method
 
         except Exception as e:
