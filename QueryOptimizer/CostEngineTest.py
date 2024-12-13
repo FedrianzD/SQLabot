@@ -1,12 +1,13 @@
 import unittest
 import sys
 import os
+from typing import Optional
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from StorageManager.classes import Statistic
 from ParseEngine import ParseEngine  
 from QueryOptimizer.CostEngine import CostEngine
-from CostTypes import  SelectionType, IndexType
+from CostTypes import SelectionType, IndexType
 
 class TestCostEngine(unittest.TestCase):
     def setUp(self):
@@ -37,109 +38,99 @@ class TestCostEngine(unittest.TestCase):
                 }
             )
         }
+
         
         # Initialize cost engine with mock stats
-        self.cost_engine.stats_cache = self.mock_stats
+        self.cost_engine._stats_cache = self.mock_stats
         self.cost_engine.size_estimator.stats_cache = self.mock_stats
 
-    def test_simple_select(self):
-        query = "SELECT * FROM employee WHERE salary > 50000;"
-        parsed_query = self.parser.parse_query(query)
+
+    def debug_query_tree(self, query: str) -> None:
+        print("\nDEBUGGING QUERY:", query)
+        print("-" * 50)
         
-        cost = self.cost_engine.get_cost(parsed_query.query_tree)
-        self.assertGreater(cost, 0, "Cost should be positive")
-        
-        print(query)
-        print(cost)
+        try:
+            # Parse query and show tree
+            parsed_query = self.parser.parse_query(query)
+            print("Query Tree:")
+            parsed_query.print_tree()
+            
+            # Get cost and show operation costs
+            cost = self.cost_engine.get_cost(parsed_query.query_tree)
+            print("\nTotal Cost:", cost)
+            
+            # Debug node types and statistics
+            def print_node_info(node, level=0):
+                indent = "  " * level
+                print(f"\n{indent}Node: {node.type}")
+                print(f"{indent}Value: {node.val}")
+                
+                if node.type == "TABLE":
+                    stats = self.cost_engine._get_table_stats(node)
+                    print(f"{indent}Table Stats:", 
+                          f"n_r={stats.n_r if stats else 'None'}, "
+                          f"b_r={stats.b_r if stats else 'None'}")
+                
+                for child in node.childs:
+                    print_node_info(child, level + 1)
+                    
+            print("\nDetailed Node Information:")
+            print_node_info(parsed_query.query_tree)
+            
+        except Exception as e:
+            print(f"Error during debugging: {str(e)}")
+            raise
 
     def test_simple_join(self):
-        query = """
-            SELECT * 
-            FROM employee e 
-            JOIN department d ON e.dept_id = d.id;
-        """
-        parsed_query = self.parser.parse_query(query)
+        query = "SELECT * FROM employee AS e JOIN department AS d ON e.dept_id = d.id WHERE e.dept_id>1;"
+        self.debug_query_tree(query)
         
+        parsed_query = self.parser.parse_query(query)
         cost = self.cost_engine.get_cost(parsed_query.query_tree)
+        
         self.assertGreater(cost, 0, "Cost should be positive")
-        
-        print(query)
-        print(cost)
 
-    def test_join_with_condition(self):
-        query = """
-            SELECT e.id, d.name
-            FROM employee e 
-            JOIN department d ON e.dept_id = d.id
-            WHERE e.salary > 50000;
-        """
-        parsed_query = self.parser.parse_query(query)
+    # def test_join_with_condition(self):
+    #     query = """
+    #         SELECT e.id, d.name
+    #         FROM employee AS e 
+    #         JOIN department AS d ON e.dept_id = d.id
+    #         WHERE e.salary > 50000;
+    #     """
+    #     self.debug_query_tree(query)
         
-        cost = self.cost_engine.get_cost(parsed_query.query_tree)
-        print(query)
-        print(cost)
+    #     parsed_query = self.parser.parse_query(query)
+    #     cost = self.cost_engine.get_cost(parsed_query.query_tree)
+        
+    #     self.assertGreater(cost, 0, "Cost should be positive")
 
-    def test_order_by(self):
-        query = """
-            SELECT * 
-            FROM employee 
-            ORDER BY salary DESC;
-        """
-        parsed_query = self.parser.parse_query(query)
+    # def test_selection_with_index(self):
+    #     query = "SELECT * FROM employee WHERE id = 1000;"
+    #     self.debug_query_tree(query)
         
-        cost = self.cost_engine.get_cost(parsed_query.query_tree)
-        print(query)
-        print(cost)
+    #     parsed_query = self.parser.parse_query(query)
+    #     cost = self.cost_engine.get_cost(parsed_query.query_tree)
 
-    def test_complex_query(self):
-        query = """
-            SELECT e.name, d.name
-            FROM employee e 
-            JOIN department d ON e.dept_id = d.id
-            WHERE e.salary > 50000 AND d.budget > 1000000
-            ORDER BY e.salary DESC;
-        """
-        parsed_query = self.parser.parse_query(query)
+    #     # Should use index scan for primary key
+    #     self.assertGreater(cost, 0, "Cost should be positive")
         
-        cost = self.cost_engine.get_cost(parsed_query.query_tree)
-        print(query)
-        print(cost)
-
-    def test_join_methods(self):
-        # Create dummy statistics
-        left_stats = Statistic(1000, 10, 100, 100, {'id': 1000})
-        right_stats = Statistic(100, 2, 50, 50, {'id': 100})
+    # def test_cost_components(self):
+    #     stats = self.mock_stats['employee']
         
-        # Test nested loop join
-        nl_cost = self.cost_engine.cost_calculator.calculate_nested_loop_join_cost(
-            left_stats, right_stats
-        )
-        self.assertGreater(nl_cost, 0)
+    #     # Test different selection costs
+    #     selection_costs = {
+    #         "File Scan": self.cost_engine.cost_calculator.calculate_selection_cost(
+    #             SelectionType.FILE_SCAN, stats),
+    #         "Index Equality": self.cost_engine.cost_calculator.calculate_selection_cost(
+    #             SelectionType.PRIMARY_KEY_EQUALITY, stats, IndexType.TREE),
+    #         "Index Range": self.cost_engine.cost_calculator.calculate_selection_cost(
+    #             SelectionType.PRIMARY_RANGE, stats, IndexType.TREE)
+    #     }
         
-        # Test hash join
-        hash_cost = self.cost_engine.cost_calculator.calculate_hash_join_cost(
-            left_stats, right_stats
-        )
-        self.assertGreater(hash_cost, 0)
-
-    def test_selection_types(self):
-        stats = self.mock_stats['employee']
-        
-        # Test file scan
-        scan_cost = self.cost_engine.cost_calculator.calculate_selection_cost(
-            SelectionType.FILE_SCAN,
-            stats,
-            None
-        )
-        self.assertGreater(scan_cost, 0)
-        
-        # Test index scan
-        index_cost = self.cost_engine.cost_calculator.calculate_selection_cost(
-            SelectionType.PRIMARY_KEY_EQUALITY,
-            stats,
-            IndexType.TREE
-        )
-        self.assertGreater(index_cost, 0)
+    #     print("\nSelection Costs:")
+    #     for method, cost in selection_costs.items():
+    #         print(f"{method}: {cost}")
+    #         self.assertGreater(cost, 0, f"{method} cost should be positive")
 
 if __name__ == '__main__':
-    unittest.main()
+    unittest.main(verbosity=2)

@@ -1,206 +1,402 @@
-from typing import Optional, List
-from CostTypes import IndexType, JoinMethod, SelectionType
+from typing import Optional, List, Dict, Union
+from CostTypes import IndexType, JoinMethod, SelectionType, SizeEstimate
 from SizeEstimator import SizeEstimator
 from CostCalculator import CostCalculator
 from StorageManager.classes import StorageEngine, Statistic  
 from QueryTree import QueryTree
-from Nodes import NodeType
-
-
+from Nodes import NodeType, ConditionNode, ConditionLeaf, ConditionOperator
+from CostUtils import CostUtils
 class CostEngine:
-    
     def __init__(self):
         self.storage_engine = StorageEngine()
         self.size_estimator = SizeEstimator(self.storage_engine)
         self.cost_calculator = CostCalculator()
-        
-    def get_cost(self, query_tree: QueryTree) -> float:
-        if not query_tree:
-            return 0
-            
-        operation_cost = self._calculate_operation_cost(query_tree)
-        child_costs = sum(self.get_cost(child) for child in query_tree.childs)
-        
-        return operation_cost + child_costs
-        
-    def _calculate_operation_cost(self, node: QueryTree) -> float:
-        node_type = NodeType(node.type)
-        
-        if node_type == NodeType.SELECT:
-            return self._calculate_select_cost(node)
-        elif node_type == NodeType.JOIN:
-            return self._calculate_join_cost(node)
-        elif node_type == NodeType.PROJECT:
-            return 0  # Pipelined
-        elif node_type == NodeType.ORDER_BY:
-            return self._calculate_sort_cost(node)
-        elif node_type == NodeType.UPDATE:
-            return self._calculate_update_cost(node)
-            
-        return 0
+        self._stats_cache: Dict[str, Statistic] = {}
 
+    # ! THIS IS MAIN FUNCTION WILL BE CALLED
+    def get_cost(self, query_tree: QueryTree) -> float:
+        try:
+            if not query_tree:
+                return 0
+                
+            operation_cost = self._calculate_operation_cost(query_tree)
+            child_costs = sum(self.get_cost(child) for child in query_tree.childs)
+            
+            return operation_cost + child_costs
+
+        except Exception as e:
+            print(f"Error calculating query cost: {e}")
+            return 0
+
+    # * Single Cost Calculation
+    def _calculate_operation_cost(self, node: QueryTree) -> float:
+        try:
+            if node.type == NodeType.SELECT.value:
+                return self._calculate_select_cost(node)
+            elif node.type == NodeType.JOIN.value:
+                return self._calculate_join_cost(node)
+            elif node.type == NodeType.PROJECT.value:
+                return 0
+            elif node.type == NodeType.ORDER_BY.value:
+                return self._calculate_sort_cost(node)
+            elif node.type == NodeType.UPDATE.value:
+                return self._calculate_update_cost(node)
+            return 0
+
+        except Exception as e:
+            print(f"Error calculating operation cost: {e}")
+            return 0
+
+    # * SELECT COST
     def _calculate_select_cost(self, node: QueryTree) -> float:
         if not node.childs:
+            print("No child nodes for SELECT")
             return 0
         
-        stats = self._get_table_stats(node.childs[0])
+        # Calculate size based on child statistics
+        child_stats = getattr(node.childs[0], 'size_estimate', 
+                            self._get_table_stats(node.childs[0]))
+        if not child_stats:
+            print("No statistics available for SELECT")
+            return 0
+        
+        # Calculate current node size estimate
+        size_estimate = self.size_estimator.estimate_selection_size(node, child_stats)
+
+        node.size_estimate = size_estimate
+            
+        if isinstance(node.val, ConditionNode):
+            return self._calculate_condition_tree_cost(node.val, child_stats)
+        # Actually this else condition never hit because the node.val on SELECT is always a ConditionNode
+        else:
+            condition = str(node.val)
+            has_index = self._has_index(node)
+            is_key = self._is_key_attribute(self._extract_attribute_from_condition(condition), child_stats)
+            selection_type = self._determine_selection_type(condition, has_index, is_key)
+            print(f"\nSelected selection type: {selection_type}")
+            return self.cost_calculator.calculate_selection_cost(
+                selection_type=selection_type,
+                stats=child_stats,
+                index_type=IndexType.TREE if has_index else IndexType.NONE,
+                is_key=is_key
+            )
+
+    # Select cost calculation for complex query
+    def _calculate_condition_tree_cost(self, condition: ConditionNode, stats: Statistic) -> float:
+        try:
+            # Leaf condition eg: c.id > 100
+            if isinstance(condition, ConditionLeaf):
+                condition_str = condition.condition
+                has_index = self._has_index_for_condition(condition_str)
+                is_key = self._is_key_attribute(self._extract_attribute_from_condition(condition_str), stats)
+                selection_type = self._determine_selection_type(condition_str, has_index, is_key)
+                print(f"\nSelected selection type: {selection_type}")
+                
+                cost = self.cost_calculator.calculate_selection_cost(
+                    selection_type=selection_type,
+                    stats=stats,
+                    index_type=IndexType.TREE if has_index else IndexType.NONE,
+                    is_key=is_key
+                )
+                return cost
+            
+            # Operator condition eg: AND have two nodes left and right, each node that is ConditionLeaf
+            if isinstance(condition, ConditionOperator):
+                left_cost = self._calculate_condition_tree_cost(condition.left, stats)
+                right_cost = self._calculate_condition_tree_cost(condition.right, stats)
+                
+                # Conjunctive (using algorithms A1 (full scan) through A7)
+                selectivity = CostUtils.estimate_equality_selectivity(condition, stats)
+                if condition.operator == "AND":
+                    min_cost = min(left_cost, right_cost)
+                    remaining_cost = selectivity * stats.b_r * self.cost_calculator.t_t + self.cost_calculator.t_s
+                    return min_cost + remaining_cost
+                
+                # Disjunctive (also)
+                elif condition.operator == "OR":
+                    merge_cost = selectivity * stats.b_r * self.cost_calculator.t_t + self.cost_calculator.t_s
+                    return left_cost + right_cost + merge_cost
+                    
+            return stats.b_r * self.cost_calculator.t_t + self.cost_calculator.t_s
+            
+        except Exception as e:
+            print(f"Error calculating condition tree cost: {e}")
+            return 0
+        
+        
+    # * JOIN COST
+    def _calculate_join_cost(self, node: QueryTree) -> float:
+        if len(node.childs) != 2:
+            print("Invalid number of children for JOIN")
+            return 0
+        
+        # Calculate the cost based on child statistics
+        left_stats = getattr(node.childs[0], 'size_estimate', 
+                        self._get_table_stats(node.childs[0]))
+        right_stats = getattr(node.childs[1], 'size_estimate', 
+                        self._get_table_stats(node.childs[1]))
+        
+        if not (left_stats and right_stats):
+            print("Missing statistics for JOIN")
+            return 0
+
+        # Handle complex join conditions
+        if isinstance(node.val, ConditionNode):
+            join_cost = self._calculate_condition_tree_cost_for_join(
+                node.val, left_stats, right_stats
+            )
+
+        # Actually this else condition never hit because the node.val on JOIN is always a ConditionNode
+        else:
+            join_attrs = self._extract_join_attributes(node.val)
+            size_estimate = self.size_estimator.estimate_join_size(
+                left_stats, right_stats, join_attrs
+            )
+            node.size_estimate = size_estimate
+
+            has_index = self._has_index_for_join(join_attrs)
+            join_method = self._determine_best_join_method(
+                left_stats=left_stats,
+                right_stats=right_stats,
+                index_type=IndexType.HASH if has_index else None
+            )
+            
+            join_cost = self.cost_calculator.calculate_join_cost(
+                join_method=join_method,
+                left_stats=left_stats,
+                right_stats=right_stats,
+                index_type=IndexType.HASH if has_index else None
+            )
+
+        return join_cost
+
+    # TODO: Still need to clarify how calculate this case 
+    def _calculate_condition_tree_cost_for_join(self, condition: ConditionNode, 
+                                            left_stats: Statistic, 
+                                            right_stats: Statistic) -> float:
+        try:
+            # Leaf condition eg: e.id = j.id
+            if isinstance(condition, ConditionLeaf):
+                join_attrs = self._extract_join_attributes(condition)
+         
+                
+                has_index = self._has_index_for_join(join_attrs)
+                join_method = self._determine_best_join_method(
+                    left_stats=left_stats,
+                    right_stats=right_stats,
+                    index_type=IndexType.HASH if has_index else None
+                )
+                
+                return self.cost_calculator.calculate_join_cost(
+                    join_method=join_method,
+                    left_stats=left_stats,
+                    right_stats=right_stats,
+                    index_type=IndexType.HASH if has_index else None
+                )
+            
+            # Operator condition eg: AND have two nodes left and right, each node that is ConditionLeaf
+            if isinstance(condition, ConditionOperator):
+                left_cost = self._calculate_condition_tree_cost_for_join(
+                    condition.left, left_stats, right_stats
+                )
+                right_cost = self._calculate_condition_tree_cost_for_join(
+                    condition.right, left_stats, right_stats
+                )
+                
+                selectivity = CostUtils.estimate_equality_selectivity(condition, left_stats)
+                if condition.operator == "AND":
+                    min_cost = min(left_cost, right_cost)
+                    remaining_cost = selectivity * (left_stats.b_r + right_stats.b_r) * self.cost_calculator.t_t
+                    return min_cost + remaining_cost
+                
+                elif condition.operator == "OR":
+                    selectivity = CostUtils.estimate_equality_selectivity(condition, left_stats)
+                    merge_cost = (left_stats.b_r + right_stats.b_r) * self.cost_calculator.t_t
+                    return left_cost + right_cost + merge_cost
+                        
+            return (left_stats.b_r + right_stats.b_r) * self.cost_calculator.t_t + self.cost_calculator.t_s
+                
+        except Exception as e:
+            print(f"Error calculating join condition tree cost: {e}")
+            return 0
+
+    # * UPDATE COST
+    def _calculate_update_cost(self, node: QueryTree) -> float:
+        if not node.childs:
+            return 0
+                
+        stats = getattr(node.childs[0], 'size_estimate', 
+                    self._get_table_stats(node.childs[0]))
         if not stats:
             return 0
             
-        has_index = self._has_index(node)
-        is_key = self._is_key_attribute(self._extract_attribute(str(node.val)), stats)
-        selection_type = self._determine_selection_type(node, has_index, is_key)
+        # Calculate selection cost for conditions
+        condition_cost = 0
+        if isinstance(node.val, ConditionNode):
+            condition_cost = self._calculate_condition_tree_cost(node.val, stats)
+
+        affected_blocks = stats.b_r
+        if hasattr(node, 'size_estimate'):
+            affected_blocks = node.size_estimate.b_r
+
+        write_cost = 2 * affected_blocks * self.cost_calculator.t_t + 2 * self.cost_calculator.t_s
         
-        return self.cost_calculator.calculate_selection_cost(
-            selection_type=selection_type,
-            stats=stats,
-            index_type=IndexType.TREE if has_index else IndexType.NONE
-        )
+        return condition_cost + write_cost
 
-    def _calculate_join_cost(self, node: QueryTree) -> float:
-        if len(node.childs) != 2:
-            return 0
-
-        left_stats = self._get_table_stats(node.childs[0])
-        right_stats = self._get_table_stats(node.childs[1])
-        
-        if not (left_stats and right_stats):
-            return 0
-
-        join_attrs = self._extract_join_attributes(str(node.val))
-        has_index = self._has_index_for_join(join_attrs)
-        join_method = self._determine_best_join_method(
-            left_stats=left_stats,
-            right_stats=right_stats,
-            index_type=IndexType.HASH if has_index else None
-        )
-
-        return self._calculate_join_method_cost(
-            join_method=join_method,
-            left_stats=left_stats,
-            right_stats=right_stats,
-            index_type=IndexType.HASH if has_index else None
-        )
-
-    def _calculate_join_method_cost(self, join_method: JoinMethod,
-                                  left_stats: Statistic, 
-                                  right_stats: Statistic,
-                                  index_type: Optional[IndexType] = None) -> float:
-        if join_method == JoinMethod.NESTED_LOOP:
-            return self.cost_calculator.calculate_nested_loop_join_cost(
-                left_stats, right_stats
-            )
-        elif join_method == JoinMethod.BLOCK_NESTED_LOOP:
-            return self.cost_calculator.calculate_block_nested_loop_join_cost(
-                left_stats, right_stats
-            )
-        elif join_method == JoinMethod.HASH_JOIN:
-            return self.cost_calculator.calculate_hash_join_cost(
-                left_stats, right_stats
-            )
-        elif join_method == JoinMethod.MERGE_JOIN:
-            return self.cost_calculator.calculate_sort_cost(left_stats) + \
-                   self.cost_calculator.calculate_sort_cost(right_stats) + \
-                   (left_stats.b_r + right_stats.b_r) * self.cost_calculator.t_t + \
-                   (left_stats.b_r/self.cost_calculator.bb + 
-                    right_stats.b_r/self.cost_calculator.bb) * self.cost_calculator.t_s
-                    
-        raise ValueError(f"Unsupported join method: {join_method}")
-
+    # * SORT COST
     def _calculate_sort_cost(self, node: QueryTree) -> float:
         if not node.childs:
             return 0
             
-        stats = self._get_table_stats(node.childs[0])
+        stats = getattr(node.childs[0], 'size_estimate', 
+                     self._get_table_stats(node.childs[0]))
         if not stats:
             return 0
             
         return self.cost_calculator.calculate_sort_cost(stats)
 
-    def _calculate_update_cost(self, node: QueryTree) -> float:
-        if not node.childs:
-            return 0
+    # Selection type determination based on condition
+    def _determine_selection_type(self, condition: str, has_index: bool, is_key: bool) -> SelectionType:
+        try:
+            if not has_index:
+                return SelectionType.FILE_SCAN
+                
+            is_equality = "=" in condition
+            is_range = any(op in condition for op in [">", "<", ">=", "<="]) 
             
-        stats = self._get_table_stats(node.childs[0])
-        if not stats:
-            return 0
+            if is_equality:
+                if is_key:
+                    return SelectionType.PRIMARY_KEY_EQUALITY
+                return SelectionType.PRIMARY_NONKEY_EQUALITY
+            elif is_range:
+                if is_key:
+                    return SelectionType.PRIMARY_RANGE
+                return SelectionType.SECONDARY_RANGE
+                
+            return SelectionType.FILE_SCAN
             
-        return 2 * stats.b_r * self.cost_calculator.t_t + 2 * self.cost_calculator.t_s
+        except Exception as e:
+            print(f"Error determining selection type: {e}")
+            return SelectionType.FILE_SCAN
 
+    # Join method determination based on minimum cost
     def _determine_best_join_method(self, left_stats: Statistic, 
                                   right_stats: Statistic,
                                   index_type: Optional[IndexType] = None) -> JoinMethod:
-        costs = [
-            (JoinMethod.NESTED_LOOP, 
-             self.cost_calculator.calculate_nested_loop_join_cost(left_stats, right_stats)),
-            (JoinMethod.HASH_JOIN,
-             self.cost_calculator.calculate_hash_join_cost(left_stats, right_stats))
-        ]
-        
-        if self.cost_calculator.M >= min(left_stats.b_r, right_stats.b_r):
-            costs.append(
-                (JoinMethod.BLOCK_NESTED_LOOP,
-                 self.cost_calculator.calculate_block_nested_loop_join_cost(
-                     left_stats, right_stats))
-            )
+        try:
+            costs = []
             
-        if index_type:
-            costs.append(
-                (JoinMethod.INDEXED_NESTED_LOOP, float('inf'))  # Not implemented
-            )
+            nl_cost = self.cost_calculator.calculate_nested_loop_join_cost(left_stats, right_stats)
+            costs.append((JoinMethod.NESTED_LOOP, nl_cost))
             
-        return min(costs, key=lambda x: x[1])[0]
+            hash_cost = self.cost_calculator.calculate_hash_join_cost(left_stats, right_stats)
+            costs.append((JoinMethod.HASH_JOIN, hash_cost))
+            
+            # Block Nested Loop Join is possible only if M >= min(B(R), B(S))
+            if self.cost_calculator.M >= min(left_stats.b_r, right_stats.b_r):
+                bnl_cost = self.cost_calculator.calculate_block_nested_loop_join_cost(
+                    left_stats, right_stats
+                )
+                costs.append((JoinMethod.BLOCK_NESTED_LOOP, bnl_cost))
+            
+            if index_type:
+                inl_cost = self.cost_calculator.calculate_indexed_nested_loop_join_cost(
+                    left_stats, right_stats, index_type
+                )
+                costs.append((JoinMethod.INDEXED_NESTED_LOOP, inl_cost))
+            
+            best_method, best_cost = min(costs, key=lambda x: x[1])
+            print(f"\nSelected join method: {best_method} with cost {best_cost}")
+            return best_method
 
-    def _determine_selection_type(self, node: QueryTree, 
-                                has_index: bool, 
-                                is_key: bool) -> SelectionType:
-        if not has_index:
-            return SelectionType.FILE_SCAN
-            
-        condition = str(node.val).lower() if node.val else ""
-        is_equality = "=" in condition
-        is_range = any(op in condition for op in [">", "<", ">=", "<="]) 
-        
-        if is_equality:
-            if is_key:
-                return SelectionType.PRIMARY_KEY_EQUALITY
-            else:
-                return SelectionType.PRIMARY_NONKEY_EQUALITY
-        elif is_range:
-            if is_key:
-                return SelectionType.PRIMARY_RANGE
-            else:
-                return SelectionType.SECONDARY_RANGE
-            
-        return SelectionType.FILE_SCAN
+        except Exception as e:
+            print(f"Error determining best join method: {e}")
+            return JoinMethod.NESTED_LOOP
 
+    # It will return ['e.id', 'j.id'] for 'e.id = j.id' (it will only use to get stats from estimator)
+    def _extract_join_attributes(self, join_condition: Union[str, ConditionLeaf]) -> List[str]:
+        try:
+            if isinstance(join_condition, ConditionLeaf):
+                condition_str = join_condition.condition
+            else:
+                condition_str = str(join_condition)
+
+            operators = ['<=', '>=', '!=', '<>', '=', '<', '>']
+        
+            used_operator = None
+            condition_parts = []
+            
+            for op in operators:
+                if op in condition_str:
+                    used_operator = op
+                    condition_parts = condition_str.split(op)
+                    break
+                    
+            if not used_operator or not condition_parts:
+                print("No valid operator found in join condition")
+                return []
+                
+            attrs = [part.strip() for part in condition_parts]
+            return attrs
+
+        except Exception as e:
+            print(f"Error extracting join attributes: {e}")
+            return []
+
+    # It will return eg: 'id' for 'e.id > 100'
+    def _extract_attribute_from_condition(self, condition: str) -> str:
+        try:
+            if not condition:
+                return ""
+            parts = condition.split()
+            if not parts:
+                return ""
+            
+            attr_name = parts[0]
+            if '.' in attr_name:
+                return attr_name.split('.')[-1]
+            
+            return attr_name
+
+        except Exception as e:
+            print(f"Error extracting attribute: {e}")
+            return ""
+
+    # Get the statistics fro cache or from storage engine
     def _get_table_stats(self, node: QueryTree) -> Optional[Statistic]:
         if node.type == NodeType.TABLE.value:
-            return self.size_estimator.get_table_stats(node.val)
+            if node.val not in self._stats_cache:
+                self._stats_cache[node.val] = self.size_estimator.get_table_stats(node.val)
+            return self._stats_cache[node.val]
         elif node.childs:
             return self._get_table_stats(node.childs[0])
         return None
 
     def _has_index(self, node: QueryTree) -> bool:
-        # Currently always returns False - would need to integrate with storage engine
         return False
 
     def _has_index_for_join(self, join_attrs: List[str]) -> bool:
-        # Currently always returns False - would need to integrate with storage engine
-        return False
+        return False  # TODO: Integrate with storage engine
+
+    def _has_index_for_condition(self, condition: str) -> bool:
+        return False  # TODO: Integrate with storage engine
 
     def _is_key_attribute(self, attr: str, stats: Statistic) -> bool:
-        return stats.V_a_r.get(attr, 0) == stats.n_r
-
-    def _extract_attribute(self, condition: str) -> str:
-        if not condition:
-            return ""
-        parts = condition.split()
-        return parts[0].split('.')[-1]
-
-    def _extract_join_attributes(self, join_condition: str) -> List[str]:
-        if not join_condition or '=' not in join_condition:
-            return []
+        try:
+            if '.' in attr:
+                attr = attr.split('.')[-1]
+            return stats.V_a_r.get(attr, 0) == stats.n_r
             
-        sides = join_condition.split('=')
-        return [side.strip() for side in sides]
+        except Exception as e:
+            print(f"Error checking key attribute: {e}")
+            return False
+
+    def _log_operation_details(self, operation: str, 
+                             input_stats: Optional[Statistic] = None,
+                             output_estimate: Optional[SizeEstimate] = None) -> None:
+        print(f"\n{operation} Operation Details:")
+        if input_stats:
+            print(f"Input - records: {input_stats.n_r}, blocks: {input_stats.b_r}")
+        if output_estimate:
+            print(f"Output estimate - records: {output_estimate.n_r}, "
+                  f"blocks: {output_estimate.b_r}")
