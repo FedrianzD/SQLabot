@@ -1,0 +1,74 @@
+{
+  "name": "Gagal, Rollback T2 dan T3",
+  "rows": [
+    {
+      "data": [
+        {
+          "primary_key": { "id": 3 },
+          "data": { "name": "Y" },
+          "new": ["value1", "value2"],
+          "table": "table1",
+          "column": ["name"]
+        },
+        {
+          "primary_key": { "id": 2 },
+          "data": { "name": "X" },
+          "new": ["value3", "value4"],
+          "table": "table1",
+          "column": ["name"]
+        }
+      ],
+      "count": 2
+    },
+    {
+      "data": [
+        {
+          "primary_key": { "id": 3 },
+          "data": { "name": "Y" },
+          "new": ["value5", "value6"],
+          "table": "table1",
+          "column": ["name"]
+        },
+        {
+          "primary_key": { "id": 4 },
+          "data": { "name": "Z" },
+          "new": ["value7", "value8"],
+          "table": "table1",
+          "column": ["name"]
+        }
+      ],
+      "count": 2
+    },
+    {
+      "data": [
+        {
+          "primary_key": { "id": 3 },
+          "data": { "name": "Y" },
+          "new": ["value9", "value10"],
+          "table": "table1",
+          "column": ["name"]
+        },
+        {
+          "primary_key": { "id": 4 },
+          "data": { "name": "Z" },
+          "new": ["value11", "value12"],
+          "table": "table1",
+          "column": ["name"]
+        },
+        {
+          "primary_key": { "id": 1 },
+          "data": { "name": "W" },
+          "new": ["value13", "value14"],
+          "table": "table1",
+          "column": ["name"]
+        }
+      ],
+      "count": 3
+    }
+  ],
+  "actions": [
+    ["READ", "READ"],
+    ["READ", "READ"],
+    ["WRITE", "WRITE", "WRITE"]
+  ]
+}

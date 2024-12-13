@@ -1,0 +1,61 @@
+{
+  "name": "Berhasil kalo pake timestamp-based",
+  "rows": [
+    {
+      "data": [
+        {
+          "primary_key": { "id": 2 },
+          "data": { "name": "B" },
+          "new": ["value1", "value2"],
+          "table": "table1",
+          "column": ["name"]
+        },
+        {
+          "primary_key": { "id": 1 },
+          "data": { "name": "A" },
+          "new": ["value3", "value4"],
+          "table": "table1",
+          "column": ["name"]
+        }
+      ],
+      "count": 2
+    },
+    {
+      "data": [
+        {
+          "primary_key": { "id": 2 },
+          "data": { "name": "B" },
+          "new": ["value5", "value6"],
+          "table": "table1",
+          "column": ["name"]
+        },
+        {
+          "primary_key": { "id": 2 },
+          "data": { "name": "B" },
+          "new": ["value7", "value8"],
+          "table": "table1",
+          "column": ["name"]
+        },
+        {
+          "primary_key": { "id": 1 },
+          "data": { "name": "A" },
+          "new": ["value9", "value10"],
+          "table": "table1",
+          "column": ["name"]
+        },
+        {
+          "primary_key": { "id": 1 },
+          "data": { "name": "A" },
+          "new": ["value11", "value12"],
+          "table": "table1",
+          "column": ["name"]
+        }
+      ],
+      "count": 4
+    }
+  ],
+  "actions": [
+    ["READ", "READ"],
+    ["READ", "WRITE", "READ", "WRITE"]
+  ]
+}

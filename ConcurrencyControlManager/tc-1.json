@@ -1,0 +1,61 @@
+{
+  "name": "Berhasil, serial T1 diikuti T2",
+  "rows": [
+    {
+      "data": [
+        {
+          "primary_key": { "id": 1 },
+          "data": { "name": "A" },
+          "new": ["value1", "value2"],
+          "table": "table1",
+          "column": ["name"]
+        },
+        {
+          "primary_key": { "id": 2 },
+          "data": { "name": "B" },
+          "new": ["value3", "value4"],
+          "table": "table1",
+          "column": ["name"]
+        },
+        {
+          "primary_key": { "id": 2 },
+          "data": { "name": "B" },
+          "new": ["value5", "value6"],
+          "table": "table1",
+          "column": ["name"]
+        }
+      ],
+      "count": 3
+    },
+    {
+      "data": [
+        {
+          "primary_key": { "id": 1 },
+          "data": { "name": "A" },
+          "new": ["value7", "value8"],
+          "table": "table1",
+          "column": ["name"]
+        },
+        {
+          "primary_key": { "id": 2 },
+          "data": { "name": "B" },
+          "new": ["value9", "value10"],
+          "table": "table1",
+          "column": ["name"]
+        },
+        {
+          "primary_key": { "id": 1 },
+          "data": { "name": "A" },
+          "new": ["value11", "value12"],
+          "table": "table1",
+          "column": ["name"]
+        }
+      ],
+      "count": 3
+    }
+  ],
+  "actions": [
+    ["READ", "READ", "WRITE"],
+    ["READ", "READ", "WRITE"]
+  ]
+}
