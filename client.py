@@ -26,7 +26,7 @@ def main():
     HOST = '127.0.0.1'
     PORT = 8001
 
-    print("SQLAbot (1.0)")
+    print("SQLAbot (v1.0)")
     print("Type 'exit' to quit.")
 
     while True:
@@ -42,8 +42,8 @@ def main():
                 
                 response = client_socket.recv(4096).decode('utf-8')
                 formatted_response = format_response(response)
-                print("Response from server:")
                 print(formatted_response)
+                print()
 
         except Exception as e:
             print("Error:", e)
