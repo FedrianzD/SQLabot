@@ -68,19 +68,19 @@ class RuleEngine:
         if (len(tree.childs) == 2 and 
             tree.childs[0].type == NodeType.JOIN.value):
             
-            # Get nodes
+            
             join1 = tree
             join2 = tree.childs[0]
-            A = join2.childs[0]  # First table
-            B = join2.childs[1]  # Second table
-            C = join1.childs[1]  # Third table
+            A = join2.childs[0]  
+            B = join2.childs[1]  
+            C = join1.childs[1]  
 
-            # Create inner join with A and C
+          
             new_inner_join = QueryTree(NodeType.JOIN.value, join1.val, [], None)
             new_inner_join.add_child(A)
             new_inner_join.add_child(C)
 
-            # Create outer join with inner join and B
+           
             new_outer_join = QueryTree(NodeType.JOIN.value, join2.val, [], tree.parent)
             new_outer_join.add_child(new_inner_join)
             new_outer_join.add_child(B)
@@ -105,7 +105,7 @@ class RuleEngine:
         return tree
     
 
-        #  Theta joins are associative 
+    #  Theta joins are associative 
     def restructure_theta_join(self, tree: QueryTree) -> QueryTree:
         if tree.type != NodeType.JOIN.value:
             return tree
@@ -158,7 +158,7 @@ class RuleEngine:
 
     def _condition_involves_only_tables(self, condition: ConditionNode, tables: list) -> bool:
         if isinstance(condition, ConditionLeaf):
-            # Check if all attributes in condition belong to given tables
+            
             attributes = self._extract_attributes_from_condition(condition.condition)
             return all(any(attr.startswith(f"{table}.") for table in tables) 
                     for attr in attributes if '.' in attr)
