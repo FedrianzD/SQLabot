@@ -219,12 +219,12 @@ class FailureRecovery:
     ) -> None:
         """Performs recovery based on the given criteria."""
         is_found = self.__process_log_buffer(
-            self.storage_manager_engine, self.__log_buffer, criteria
+            self.__log_buffer, criteria
         )
         # read logs from file
         if is_found == ProcessLogEnum.NOT_FOUND:
             logs = self.load_log_buffer()
-            is_found = self.__process_log_buffer(self.storage_manager_engine, logs, criteria)
+            is_found = self.__process_log_buffer(logs, criteria)
 
         if is_found == ProcessLogEnum.FAIL:
             print("This transaction has been commited or aborted")
