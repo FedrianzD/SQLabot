@@ -205,10 +205,10 @@ class StorageEngine:
     def write_block(self, data_write: DataWrite):
         #ambil SEMUA value di table
         block_num = self.metadata[data_write.table]["start_block"]
-        db = self._get_block("StorageManager/data.dat", block_num)
-        while (self._get_next_block("StorageManager/data.dat", block_num) != -1):
-            block_num = self._get_next_block("StorageManager/data.dat", block_num)
-            db2 = self._get_block("StorageManager/data.dat", block_num)
+        db = self._get_block("data.dat", block_num)
+        while (self._get_next_block("data.dat", block_num) != -1):
+            block_num = self._get_next_block("data.dat", block_num)
+            db2 = self._get_block("data.dat", block_num)
             if (db2):
                 db.append(db2)
         affected_rows = 0
@@ -239,16 +239,16 @@ class StorageEngine:
                     newrow[tablecols[i]] = self.type_emptyval[self.metadata[data_write.table]['columns'][i][1][:7]]
 
             # Serialize the current block + new item to check size
-            temp_block = self._get_block("StorageManager/data.dat", block_num).append(newrow)
+            temp_block = self._get_block("data.dat", block_num).append(newrow)
             serialized_block = pickle.dumps(temp_block)
             serialized_size = len(serialized_block)
 
             if serialized_size <= StorageEngine.BLOCK_SIZE:
-                self._set_block("StorageManager/data.dat", block_num, temp_block)
+                self._set_block("data.dat", block_num, temp_block)
             else:
                 free_num = self._get_free_block("data.dat")
-                self._allocate_block("StorageManager/data.dat", free_num, block_num)
-                self._set_block("StorageManager/data.dat", free_num, newrow)
+                self._allocate_block("data.dat", free_num, block_num)
+                self._set_block("data.dat", free_num, newrow)
                 new_blocks += 1
             affected_rows += 1;
             self._update_stats(data_write.table, 1, new_blocks)
@@ -286,22 +286,25 @@ class StorageEngine:
 
                     if serialized_size > StorageEngine.BLOCK_SIZE:
                         temp_block = newtable[start_idx:i]
-                        self._set_block("StorageManager/data.dat", block_num, temp_block)
-                        free_num = self._get_next_block("StorageManager/data.dat", block_num)
+                        self._set_block("data.dat", block_num, temp_block)
+                        free_num = self._get_next_block("data.dat", block_num)
                         if (free_num == -1):
-                            free_num = self._get_free_block("StorageManager/data.dat")
-                            self._allocate_block("StorageManager/data.dat", free_num, block_num)
+                            free_num = self._get_free_block("data.dat")
+                            self._allocate_block("data.dat", free_num, block_num)
                         block_num = free_num
                         start_idx = i
                         new_blocks += 1
 
-                    if ("column_index" in self.metadata[data_write.table].keys()):
-                        self._update_index(data_write.table, self.metadata[data_write.table]["column_index"].keys(), block_num, i, db[i], newtable[i])
+                    # if ("column_index" in self.metadata[data_write.table].keys()):
+                    #     self._update_index(data_write.table, self.metadata[data_write.table]["column_index"].keys(), block_num, i, db[i], newtable[i])
                 except:
                     print("Wrong operators")
                     return 0           
-            self._set_block("StorageManager/data.dat", block_num, newtable[start_idx:])
+            self._set_block("data.dat", block_num, newtable[start_idx:])
             self._update_stats(data_write.table, 0, new_blocks)
+            serialized_data = self._read_block("data.dat", 2)
+            deserialized_data = pickle.loads(serialized_data)
+            print(deserialized_data)
         return affected_rows
     
     def delete_block(self, data_deletion: DataDeletion) -> int:
