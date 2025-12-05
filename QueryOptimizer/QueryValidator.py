@@ -36,7 +36,7 @@ class QueryValidator:
             
             query = query[:-1].strip()
 
-            disabled_join = {'LEFT', 'RIGHT', 'FULL', 'INNER', 'OUTER', 'CROSS'}
+            disabled_join = {'LEFT', 'RIGHT', 'INNER', 'OUTER', 'CROSS'}
         
             for join in disabled_join:
                 if join.lower() in query.lower():

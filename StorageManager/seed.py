@@ -9,7 +9,7 @@ FILE_PATH = "data.dat"
 metadata = {
     'student': {
         'columns': [
-            ['studentid', 'int', 'PK'], 
+            ['student_id', 'int', 'PK'], 
             ['fullname', 'varchar(50)', 'not null'], 
             ['gpa', 'float', 'none']
         ],
@@ -21,7 +21,7 @@ metadata = {
     },
     'course': {
         'columns': [
-            ['courseid', 'int', 'PK'], 
+            ['course_id', 'int', 'PK'], 
             ['year', 'int', 'none'],
             ['coursename', 'varchar(50)', 'not null'], 
             ['coursedescription', 'varchar(2000)', 'none']
@@ -31,8 +31,8 @@ metadata = {
     },
     'attends': {
         'columns': [
-            ['studentid', 'int', 'PK'], 
-            ['courseid', 'int', 'PK']
+            ['student_id', 'int', 'PK'], 
+            ['course_id', 'int', 'PK']
         ],
         'start_block': None ,
         'row_count': 50

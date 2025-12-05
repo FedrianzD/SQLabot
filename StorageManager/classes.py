@@ -402,11 +402,11 @@ class StorageEngine:
             'char': 1,
             'varchar': lambda n: n
             }
-            tabledata = self._get_block("StorageManager\data.dat", self.metadata[table]["start_block"])
+            tabledata = self._get_block("StorageManager/data.dat", self.metadata[table]["start_block"])
             n_r = self.metadata[table]["row_count"]
             b_r = 1
             cur_block = self.metadata[table]["start_block"]
-            next_block = self._get_next_block("StorageManager\data.dat", cur_block)
+            next_block = self._get_next_block("StorageManager/data.dat", cur_block)
             while(next_block != -1):
                   b_r +=1
                   cur_block = next_block
@@ -443,7 +443,7 @@ class StorageEngine:
             'varchar': lambda n: n
         }
         self.metadata[table]["row_count"] += added_rows
-        tabledata = self._get_block("StorageManager\data.dat", self.metadata[table]["start_block"])
+        tabledata = self._get_block("StorageManager/data.dat", self.metadata[table]["start_block"])
         n_r = self.metadata[table]["row_count"]
         old_b_r = self.metadata[table +"_stats"].b_r
         b_r = old_b_r + added_blocks
