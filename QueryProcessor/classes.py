@@ -364,7 +364,38 @@ class QueryProcessor:
                         row_primary_key = {key: row.data[key] for key in primary_key}
                         if (not ccManager.validate_object(RowWithPrimaryKey(row_primary_key, row.data), transaction_id, Action.READ)):
                             return False
-                res = [{column: row.data[column] for column in result["columns"]} for row in result["rows"]]
+                # Handle column names that may include table prefixes
+                res = []
+                # Check if result["rows"] is a Rows object or a list of Row objects
+                rows_to_process = result["rows"]
+                if hasattr(rows_to_process, 'data'):
+                    # It's a Rows object, get the actual rows
+                    rows_to_process = rows_to_process.data
+                
+                for row in rows_to_process:
+                    row_dict = {}
+                    for column in result["columns"]:
+                        # Remove table prefix if present (e.g., "student.fullname" -> "fullname")
+                        actual_column = column.split(".")[-1] if "." in column else column
+                        
+                        # Handle both Row objects and plain dictionaries
+                        row_data = row.data if hasattr(row, 'data') else row
+                        
+                        try:
+                            if actual_column in row_data:
+                                row_dict[column] = row_data[actual_column]  # Use original column name as key
+                            elif column in row_data:
+                                # If the full column name (with prefix) exists
+                                row_dict[column] = row_data[column]
+                            else:
+                                # Column not found, set to None
+                                row_dict[column] = None
+                        except KeyError as e:
+                            print(f"KeyError accessing column: {e}")
+                            print(f"Available keys in row_data: {list(row_data.keys())}")
+                            print(f"Looking for column: {column}, actual_column: {actual_column}")
+                            row_dict[column] = None
+                    res.append(row_dict)
                 return {"columns": result["columns"], "rows": Rows(res, len(res))}
            
             elif node.type == "UPDATE":

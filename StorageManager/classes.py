@@ -91,9 +91,10 @@ class StorageEngine:
     def __init__(self, path_data: str = "data.dat"):
         self.path_data = path_data
         self.metadata = self._get_block(self.path_data, 1)
-        self.get_stats("student")
-        self.get_stats("course")
-        self.get_stats("attends")
+        # Temporarily commented out to fix infinite loop issue
+        # self.get_stats("student")
+        # self.get_stats("course")
+        # self.get_stats("attends")
 
     def get_metadata(self):
         return self.metadata
@@ -177,8 +178,15 @@ class StorageEngine:
         for cond in conditions:
             # Get the index of the column in the row
             col_idx = columns_idx_map[cond.column]
-            if(self.metadata[table_name]["columns"][col_idx][1]=="int"):
+            column_type = self.metadata[table_name]["columns"][col_idx][1]
+            
+            # Convert operand to appropriate type based on column type
+            if column_type == "int":
                 cond.operand = int(cond.operand)
+            elif column_type == "float":
+                cond.operand = float(cond.operand)
+            # varchar and other string types remain as strings
+            
             value = row[col_idx]
             if cond.operator == '=':
                 passing = passing and (value == cond.operand)
@@ -410,6 +418,7 @@ class StorageEngine:
             while(next_block != -1):
                   b_r +=1
                   cur_block = next_block
+                  next_block = self._get_next_block("StorageManager/data.dat", cur_block)
 
             total_length = 0
             for row in tabledata:
@@ -551,9 +560,15 @@ class StorageEngine:
         Untuk mendapatkan number of next block, kalau tidak ada maka return -1
         """
         allocation_block = self._read_block(file_name,0)
-        if (allocation_block[current_number_block:current_number_block+4] != b'\xff\xff\xff\xff'):
-            print(allocation_block[current_number_block:current_number_block+4])
-            return int.from_bytes(allocation_block[current_number_block:current_number_block+4], byteorder='little')
+        start_idx = current_number_block * 4
+        end_idx = start_idx + 4
+        if start_idx + 4 > len(allocation_block):
+            return -1
+        block_bytes = allocation_block[start_idx:end_idx]
+        if block_bytes != b'\xff\xff\xff\xff' and block_bytes != b'\x00\x00\x00\x00':
+            next_block = int.from_bytes(block_bytes, byteorder='little')
+            if next_block > 0:  # Valid block number
+                return next_block
         return -1
 
     def _column_interpreter(self, table_name: str) -> Dict[str, int]:
@@ -569,12 +584,21 @@ class StorageEngine:
         """
         start_block = self.metadata[table_name]["start_block"]
         rows = self._get_block(file_name, start_block)
-        next_block = self._get_next_block(file_name, start_block)
-        while(next_block!=-1):
-            rows.append(self._get_block(file_name, next_block))
-            next_block = self._get_next_block(file_name, next_block)
+        if not isinstance(rows, list):
+            rows = []
             
-        #looping buat cek masi ada block berikutnya ato ggak?
+        current_block = start_block
+        next_block = self._get_next_block(file_name, current_block)
+        visited_blocks = {current_block}  # Prevent infinite loops
+        
+        while next_block != -1 and next_block not in visited_blocks:
+            visited_blocks.add(next_block)
+            block_rows = self._get_block(file_name, next_block)
+            if isinstance(block_rows, list):
+                rows.extend(block_rows)  # Use extend instead of append
+            current_block = next_block
+            next_block = self._get_next_block(file_name, current_block)
+            
         return rows
         
     def __get_index_file_name(self, table_name, column_name):
@@ -658,7 +682,7 @@ class StorageEngine:
         rows_block_num_and_row_idx = {}
 
         current_block = 1 
-        while (current_block == -1):
+        while (current_block != -1):
             rows = self._get_block(file_name, current_block)
 
             for row in rows:
