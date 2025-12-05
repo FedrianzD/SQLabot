@@ -86,7 +86,7 @@ class ParseEngine:
                 
             query_type = self.query_validator._identify_query_type(tokens[0])
 
-
+            print(query_type)
             if query_type in [QueryType.SELECT, QueryType.UPDATE]:
                 parsed_query = self.process_parse_query(query)
                 return parsed_query

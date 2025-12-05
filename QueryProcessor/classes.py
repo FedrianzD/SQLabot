@@ -448,7 +448,7 @@ class QueryProcessor:
             print("begin transaction")
             transaction_id = ccManager.begin_transaction()
             i = 1
-            while query[i] != "commit;":
+            while query[i] != "commit":
                 parsedQuery = queryOptimizer.parse_query(query[i] + ";") # sementara pake parse_query
                 parsedQuery.print_tree()
 
