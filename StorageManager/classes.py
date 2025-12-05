@@ -127,17 +127,19 @@ class StorageEngine:
         ]
 
         rows = []
-        if indexed_conditions:
-            for condition in indexed_conditions:
-                index_rows = self._get_rows_using_index(
-                    table_name=table_name,
-                    column_name=condition.column,
-                    conditions=[condition]
-                )
-                rows.extend(index_rows)
-        else:
-            rows = self._get_all_table_rows(self.path_data, table_name)
-
+        # if indexed_conditions:
+        #     for condition in indexed_conditions:
+        #         index_rows = self._get_rows_using_index(
+        #             table_name=table_name,
+        #             column_name=condition.column,
+        #             conditions=[condition]
+        #         )
+        #         rows.extend(index_rows)
+        # else:
+        #     rows = self._get_all_table_rows(self.path_data, table_name)
+        # Skip index usage and always use table scans
+        rows = self._get_all_table_rows(self.path_data, table_name)
+        remaining_conditions = data_retrieval.conditions
         columns_idx_map = self._column_interpreter(table_name)
 
         res = []
@@ -602,7 +604,7 @@ class StorageEngine:
         return rows
         
     def __get_index_file_name(self, table_name, column_name):
-        return f"{table_name}-index-{column_name}.dat"
+        return f"StorageManager/{table_name}-index-{column_name}.dat"
 
     def _create_index_buckets(self, column_data):
         hash_buckets = {i: [] for i in range(StorageEngine.NUM_BUCKETS)}
